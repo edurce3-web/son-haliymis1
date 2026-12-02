@@ -92,6 +92,9 @@ import CourseCard from '@/components/instructor/CourseCard';
 import { toast } from 'sonner';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 
+/** Ders videosu için kabul edilen dosyalar (sunucudaki listeyle aynı). */
+const VIDEO_EXTENSIONS = ['.mp4', '.m4v', '.mov', '.avi', '.wmv', '.flv', '.webm', '.mkv', '.ts', '.mts', '.m2ts', '.mpg', '.mpeg', '.vob', '.3gp', '.3g2', '.ogv', '.mxf', '.asf', '.f4v'];
+
 /** Kurs yayınlanmadan önce girilmesi zorunlu öğrenme hedefi sayısı. */
 const MIN_LEARNING_OBJECTIVES = 6;
 
@@ -1332,24 +1335,6 @@ export default function AdvancedCourseCreator() {
       document: 50 * 1024 * 1024 // 50MB
     };
 
-    const allowedTypes = {
-      video: ['video/mp4', 'video/avi', 'video/mov', 'video/wmv', 'video/flv', 'video/webm', 'video/mkv'],
-      presentation: [
-        'application/vnd.ms-powerpoint',
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-        'application/pdf',
-        'application/vnd.oasis.opendocument.presentation'
-      ],
-      document: [
-        'application/pdf',
-        'application/msword',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'text/plain',
-        'application/rtf',
-        'application/vnd.oasis.opendocument.text'
-      ]
-    };
-
     // Check file size
     if (file.size > maxSizes[type as keyof typeof maxSizes]) {
       const max = maxSizes[type as keyof typeof maxSizes] / (1024 * 1024);
@@ -1357,10 +1342,11 @@ export default function AdvancedCourseCreator() {
       return { isValid: false, error: `Dosya çok büyük. En fazla ${label} olabilir.` };
     }
 
-    // Check file type
-    const typeList = allowedTypes[type as keyof typeof allowedTypes];
-    if (!typeList.includes(file.type) && !file.type.startsWith(type === 'video' ? 'video/' : '')) {
-      return { isValid: false, error: 'Desteklenmeyen dosya formatı' };
+    // Tarayıcılar .ts/.mkv gibi videolarda türü boş ya da yanlış veriyor
+    if (type === 'video') {
+      return VIDEO_EXTENSIONS.some(ext => file.name.toLowerCase().endsWith(ext))
+        ? { isValid: true }
+        : { isValid: false, error: 'Bu dosya türü desteklenmiyor. Bir video dosyası seç.' };
     }
 
     return { isValid: true };
@@ -3229,7 +3215,7 @@ export default function AdvancedCourseCreator() {
                     ref={fileInputRef}
                     type="file"
                     accept={
-                      uploadType === 'video' ? 'video/*' :
+                      uploadType === 'video' ? `video/*,${VIDEO_EXTENSIONS.join(',')}` :
                         uploadType === 'presentation' ? '.ppt,.pptx,.pdf,.odp' :
                           '.pdf,.doc,.docx,.txt,.rtf,.odt'
                     }
