@@ -46,7 +46,7 @@ const StaffLogin: React.FC<{ onAuthenticated: (staff: StaffUser) => void }> = ({
     }, [screen]);
 
     const field =
-        'w-full h-11 px-3.5  bg-slate-800 text-slate-100 text-[14.5px]'
+        'w-full h-11 px-3.5  bg-slate-800 text-slate-100 text-[14.5px] '
         + 'placeholder:text-slate-500 focus:outline-none transition-colors';
 
     const readError = (err: unknown) =>

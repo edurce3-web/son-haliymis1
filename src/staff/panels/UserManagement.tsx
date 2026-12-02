@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { staffApi, PERMISSIONS as P } from '../staffApi';
 import type { StaffUser } from '../StaffPortal';
 import {
-    Card, Empty, Loading, ErrorBox, Tag, Button, Tabs, ReasonBox,
+    Card, Empty, Loading, ErrorBox, Tag, Button, Tabs, ReasonBox, DeleteBox,
     inputClass, formatDate,
 } from '../ui';
 
@@ -11,6 +11,7 @@ const STATUS_TABS = [
     { value: 'active', label: 'Etkin' },
     { value: 'suspended', label: 'Askıda' },
     { value: 'banned', label: 'Kapalı' },
+    { value: 'deleted', label: 'Silinen' },
 ];
 
 const SANCTION_REASONS = [
@@ -95,6 +96,7 @@ const UserRow: React.FC<{
     const [detail, setDetail] = useState<any>(null);
     const [error, setError] = useState<string | null>(null);
     const [mode, setMode] = useState<null | 'warning' | 'suspension' | 'ban' | 'lift'>(null);
+    const [deleting, setDeleting] = useState(false);
     const [reason, setReason] = useState('policy');
     const [days, setDays] = useState(7);
 
@@ -103,7 +105,9 @@ const UserRow: React.FC<{
         staffApi.user(user.user_id).then(setDetail).catch(e => setError(e.message));
     }, [expanded, detail, user.user_id]);
 
-    const canSanction = staff.permissions.includes(P.USER_SANCTION);
+    const isDeleted = Boolean(user.deleted_at);
+    const canSanction = staff.permissions.includes(P.USER_SANCTION) && !isDeleted;
+    const canDelete = staff.permissions.includes(P.USER_DELETE) && !isDeleted && user.user_id !== staff.user_id;
 
     const apply = async (note: string) => {
         setError(null);
@@ -132,7 +136,7 @@ const UserRow: React.FC<{
                         <span className="text-[14.5px] font-semibold text-slate-900">
                             {user.first_name} {user.last_name}
                         </span>
-                        <Tag tone={STATUS_TONE[user.account_status]}>{STATUS_LABEL[user.account_status]}</Tag>
+                        <Tag tone={isDeleted ? 'neutral' : STATUS_TONE[user.account_status]}>{isDeleted ? 'Silindi' : STATUS_LABEL[user.account_status]}</Tag>
                         {Boolean(user.is_instructor) && <Tag tone="info">Eğitmen</Tag>}
                         {Number(user.report_count) > 0 && (
                             <Tag tone="warn">{user.report_count} şikâyet</Tag>
@@ -207,7 +211,7 @@ const UserRow: React.FC<{
                                 </div>
                             )}
 
-                            {canSanction && (mode === null ? (
+                            {canSanction && !deleting && (mode === null ? (
                                 <div className="flex flex-wrap gap-2">
                                     {detail.user.account_status !== 'active' ? (
                                         <Button variant="primary" onClick={() => setMode('lift')}>
@@ -267,6 +271,25 @@ const UserRow: React.FC<{
                                         onCancel={() => setMode(null)}
                                         onConfirm={apply}
                                     />
+                                </div>
+                            ))}
+
+                            {canDelete && mode === null && (deleting ? (
+                                <DeleteBox
+                                    title={`${user.first_name} ${user.last_name} hesabını kalıcı sil`}
+                                    warning="Ad, e-posta, fotoğraf ve kurslar silinir, hesap bir daha açılamaz. Satış kayıtları muhasebe için kalır. Aynı e-postayla yeniden üye olunabilir; engellemek istiyorsan bunun yerine hesabı kapat."
+                                    confirmLabel="Hesabı kalıcı sil"
+                                    hide={['enrollments', 'books']}
+                                    loadCheck={() => staffApi.userDeleteCheck(user.user_id)}
+                                    onCancel={() => setDeleting(false)}
+                                    onConfirm={async (note) => {
+                                        await staffApi.deleteUser(user.user_id, note);
+                                        onChanged();
+                                    }}
+                                />
+                            ) : (
+                                <div className="mt-2">
+                                    <Button variant="danger" onClick={() => setDeleting(true)}>Hesabı kalıcı sil</Button>
                                 </div>
                             ))}
                         </>

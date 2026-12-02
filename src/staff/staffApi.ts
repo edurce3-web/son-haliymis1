@@ -79,6 +79,12 @@ async function request<T = any>(
     return data as T;
 }
 
+/** Silmeden önce sunucunun verdiği özet: kaybolacaklar ve engeller. */
+export interface DeleteCheck {
+    info: Record<string, number>;
+    blockers: string[];
+}
+
 export const staffApi = {
     /** 1. adım — parolayı doğrular, kodun mu QR'ın mı gerektiğini söyler. */
     beginLogin: (email: string, password: string) =>
@@ -99,6 +105,9 @@ export const staffApi = {
     course: (id: number) => request<any>(`/courses/${id}`),
     decideCourse: (id: number, decision: string, note: string) =>
         request(`/courses/${id}/decision`, { method: 'POST', body: { decision, note } }),
+    courseDeleteCheck: (id: number) => request<DeleteCheck>(`/courses/${id}/delete-check`),
+    deleteCourse: (id: number, note: string) =>
+        request(`/courses/${id}/delete`, { method: 'POST', body: { note, confirm: 'SIL' } }),
     lessonTakedown: (id: number, takeDown: boolean, reason: string) =>
         request(`/lessons/${id}/takedown`, { method: 'POST', body: { takeDown, reason } }),
 
@@ -107,6 +116,9 @@ export const staffApi = {
     user: (id: number) => request<any>(`/users/${id}`),
     sanction: (id: number, payload: Record<string, unknown>) =>
         request(`/users/${id}/sanction`, { method: 'POST', body: payload }),
+    userDeleteCheck: (id: number) => request<DeleteCheck>(`/users/${id}/delete-check`),
+    deleteUser: (id: number, note: string) =>
+        request(`/users/${id}/delete`, { method: 'POST', body: { note, confirm: 'SIL' } }),
     liftSanction: (id: number, note: string) =>
         request(`/users/${id}/lift`, { method: 'POST', body: { note } }),
 
@@ -197,9 +209,11 @@ export const staffApi = {
 export const PERMISSIONS = {
     CONTENT_REVIEW: 'content.review',
     CONTENT_TAKEDOWN: 'content.takedown',
+    CONTENT_DELETE: 'content.delete',
     CATEGORY_MANAGE: 'category.manage',
     USER_VIEW: 'user.view',
     USER_SANCTION: 'user.sanction',
+    USER_DELETE: 'user.delete',
     INSTRUCTOR_VERIFY: 'instructor.verify',
     REPORT_HANDLE: 'report.handle',
     APPEAL_HANDLE: 'appeal.handle',

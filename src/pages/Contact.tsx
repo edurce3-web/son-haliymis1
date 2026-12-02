@@ -90,7 +90,7 @@ const Contact: React.FC = () => {
     };
 
     const inputClass =
-        'w-full h-12 px-4  bg-white text-[15px] text-[#111827] placeholder:text-[#9CA3AF] outline-none' +
+        'w-full h-12 px-4  bg-white text-[15px] text-[#111827] placeholder:text-[#9CA3AF] outline-none ' +
         'focus:ring-2 focus:ring-[#1B7A43]/50 transition-shadow';
     const labelClass = 'block text-[13.5px] font-bold text-[#111827] mb-1.5';
 

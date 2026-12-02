@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 /**
  * Panelin ortak parçaları.
@@ -52,7 +52,7 @@ export const Button: React.FC<{
     const styles = {
         primary: 'bg-slate-900 text-white hover:bg-slate-800',
         danger: 'bg-red-600 text-white hover:bg-red-700',
-        ghost: 'text-slate-700 hover:text-slate-900 bg-[#F5F6F8]',
+        ghost: 'text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-200',
     }[variant];
     return (
         <button
@@ -79,11 +79,11 @@ export const Field: React.FC<{
 );
 
 export const inputClass =
-    'w-full h-9 px-3  bg-[#F5F6F8] text-[13.5px]'
+    'w-full h-9 px-3 bg-white text-[13.5px] '
     + 'focus:outline-none transition-colors';
 
 export const textareaClass =
-    'w-full p-3  bg-[#F5F6F8] text-[13.5px] leading-relaxed'
+    'w-full p-3 bg-white text-[13.5px] leading-relaxed '
     + 'focus:outline-none transition-colors resize-y';
 
 /** Basit sekme şeridi — kuyruk durumları arasında geçiş için. */
@@ -158,6 +158,104 @@ export const ReasonBox: React.FC<{
                     </span>
                 )}
             </div>
+        </div>
+    );
+};
+
+const CHECK_LABELS: Record<string, string> = {
+    students: 'öğrenci kaydı', lessons: 'ders', reviews: 'değerlendirme', certificates: 'sertifika',
+    courses: 'kurs', books: 'kitap', enrollments: 'kurs kaydı',
+};
+
+/**
+ * Kalıcı silme kutusu.
+ *
+ * Önce sunucudan özeti ister: engel varsa silme düğmesi hiç çıkmaz. Engel
+ * yoksa gerekçe ve "SİL" yazılması gerekir; yanlışlıkla basmaya karşı.
+ */
+export const DeleteBox: React.FC<{
+    title: string;
+    warning: string;
+    confirmLabel: string;
+    /** Silinenlerden ayrı: hesap silinince kalanlar listede gösterilmez */
+    hide?: string[];
+    loadCheck: () => Promise<{ info: Record<string, number>; blockers: string[] }>;
+    onCancel: () => void;
+    onConfirm: (note: string) => Promise<void>;
+}> = ({ title, warning, confirmLabel, hide = [], loadCheck, onCancel, onConfirm }) => {
+    const [check, setCheck] = useState<{ info: Record<string, number>; blockers: string[] } | null>(null);
+    const [error, setError] = useState<string | null>(null);
+    const [note, setNote] = useState('');
+    const [word, setWord] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    useEffect(() => {
+        let live = true;
+        loadCheck().then(c => { if (live) setCheck(c); }).catch(e => { if (live) setError(e.message); });
+        return () => { live = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const typed = ['SIL', 'SİL'].includes(word.trim().toLocaleUpperCase('tr-TR'));
+    const ready = note.trim().length >= 10 && typed && !busy;
+    const losses = check ? Object.entries(check.info).filter(([k, n]) => n > 0 && !hide.includes(k)) : [];
+
+    const run = async () => {
+        setBusy(true);
+        setError(null);
+        try {
+            await onConfirm(note.trim());
+        } catch (e: any) {
+            setError(e.message);
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="mt-3 bg-red-50 p-4">
+            <p className="text-[14px] font-bold text-red-800">{title}</p>
+            {error && <p className="mt-2 text-[13px] font-semibold text-red-700">{error}</p>}
+            {!check && !error && <p className="mt-2 text-[13px] text-slate-500">Kontrol ediliyor…</p>}
+
+            {check && check.blockers.length > 0 && (
+                <>
+                    <p className="mt-2 text-[13px] font-semibold text-slate-800">Şu an silinemez:</p>
+                    <ul className="mt-1 space-y-1">
+                        {check.blockers.map((b, i) => <li key={i} className="text-[13px] text-slate-700">{b}</li>)}
+                    </ul>
+                    <div className="mt-3"><Button onClick={onCancel}>Tamam</Button></div>
+                </>
+            )}
+
+            {check && check.blockers.length === 0 && (
+                <>
+                    <p className="mt-1.5 text-[13px] text-slate-700">{warning}</p>
+                    {losses.length > 0 && (
+                        <p className="mt-1.5 text-[13px] font-semibold text-slate-800">
+                            {`Silinecekler: ${losses.map(([k, n]) => `${n} ${CHECK_LABELS[k] || k}`).join(', ')}`}
+                        </p>
+                    )}
+                    <textarea
+                        rows={2}
+                        value={note}
+                        onChange={e => setNote(e.target.value)}
+                        placeholder="Gerekçe (en az 10 karakter)"
+                        className={`${textareaClass} mt-3`}
+                    />
+                    <input
+                        value={word}
+                        onChange={e => setWord(e.target.value)}
+                        placeholder="Onaylamak için SİL yaz"
+                        aria-label="Onaylamak için SİL yaz"
+                        className={`${inputClass} mt-2 max-w-[240px]`}
+                    />
+                    <div className="mt-3 flex gap-2">
+                        <Button variant="danger" disabled={!ready} onClick={run}>{busy ? 'Siliniyor…' : confirmLabel}</Button>
+                        <Button onClick={onCancel} disabled={busy}>Vazgeç</Button>
+                    </div>
+                </>
+            )}
+            {!check && error && <div className="mt-3"><Button onClick={onCancel}>Kapat</Button></div>}
         </div>
     );
 };

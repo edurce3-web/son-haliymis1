@@ -3,7 +3,7 @@ import { staffApi, PERMISSIONS as P } from '../staffApi';
 import type { StaffUser } from '../StaffPortal';
 import CourseEditForm from './CourseEditForm';
 import {
-    Card, Empty, Loading, ErrorBox, Tag, Button, Tabs, ReasonBox,
+    Card, Empty, Loading, ErrorBox, Tag, Button, Tabs, ReasonBox, DeleteBox,
     inputClass, formatDate, relativeDays,
 } from '../ui';
 
@@ -12,6 +12,7 @@ const STATUS_TABS = [
     { value: 'approved', label: 'Onaylı' },
     { value: 'rejected', label: 'Reddedilen' },
     { value: 'taken_down', label: 'Kaldırılan' },
+    { value: 'draft', label: 'Taslak' },
 ];
 
 const STATUS_TONE: Record<string, string> = {
@@ -99,6 +100,7 @@ const CourseRow: React.FC<{
     const [detail, setDetail] = useState<any>(null);
     const [pending, setPending] = useState<null | 'approved' | 'rejected' | 'taken_down'>(null);
     const [editing, setEditing] = useState(false);
+    const [deleting, setDeleting] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
@@ -118,6 +120,7 @@ const CourseRow: React.FC<{
     };
 
     const canTakedown = staff.permissions.includes(P.CONTENT_TAKEDOWN);
+    const canDelete = staff.permissions.includes(P.CONTENT_DELETE);
 
     return (
         <Card>
@@ -217,6 +220,18 @@ const CourseRow: React.FC<{
                                     onCancel={() => setEditing(false)}
                                     onSaved={() => { setEditing(false); setDetail(null); onDecided(); }}
                                 />
+                            ) : deleting ? (
+                                <DeleteBox
+                                    title={`"${course.title}" kursunu kalıcı sil`}
+                                    warning="Kurs, dersleri ve videoları silinir. Kayıtlı öğrenciler erişimini kaybeder. Geri alınamaz."
+                                    confirmLabel="Kursu kalıcı sil"
+                                    loadCheck={() => staffApi.courseDeleteCheck(course.course_id)}
+                                    onCancel={() => setDeleting(false)}
+                                    onConfirm={async (note) => {
+                                        await staffApi.deleteCourse(course.course_id, note);
+                                        onDecided();
+                                    }}
+                                />
                             ) : pending ? (
                                 <ReasonBox
                                     title={
@@ -249,11 +264,14 @@ const CourseRow: React.FC<{
                                             Yayından kaldır
                                         </Button>
                                     )}
+                                    {canDelete && (
+                                        <Button variant="danger" onClick={() => setDeleting(true)}>Kalıcı sil</Button>
+                                    )}
                                     <a
                                         href={`https://edurce.com/course/${detail.course.slug || detail.course.course_id}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="h-9 px-3.5 leading-9  text-[13px] font-semibold text-slate-700 bg-[#F5F6F8]"
+                                        className="h-9 px-3.5 leading-9  text-[13px] font-semibold text-slate-700 bg-white hover:bg-slate-200"
                                     >
                                         Sitede aç
                                     </a>
