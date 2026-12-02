@@ -50,7 +50,6 @@ import {
   Brain,
   Wand2,
   Sparkles,
-  Target,
   Users,
   Clock,
   Star,
@@ -66,7 +65,6 @@ import {
   Copy,
   AlertCircle,
   Info,
-  BookOpen,
   DollarSign,
   Award,
   Download,
@@ -85,8 +83,6 @@ import {
   Heart,
   Rocket,
   Check,
-  Banknote,
-  Tag,
   Percent,
   ShieldCheck,
   PlayCircle,
@@ -993,12 +989,12 @@ export default function AdvancedCourseCreator() {
   };
 
   const steps = [
-    { id: 1, title: 'Temel bilgiler', icon: BookOpen },
-    { id: 2, title: 'Müfredat', icon: Video },
-    { id: 3, title: 'Fiyat', icon: Banknote },
-    { id: 4, title: 'Kazanımlar', icon: Target },
-    { id: 5, title: 'Kupon', icon: Tag },
-    { id: 6, title: 'Önizleme', icon: Eye }
+    { id: 1, title: 'Temel bilgiler' },
+    { id: 2, title: 'Müfredat' },
+    { id: 3, title: 'Fiyat' },
+    { id: 4, title: 'Kazanımlar' },
+    { id: 5, title: 'Kupon' },
+    { id: 6, title: 'Önizleme' }
   ];
 
 
@@ -1331,7 +1327,7 @@ export default function AdvancedCourseCreator() {
   // File validation function
   const validateFile = (file: File, type: string): { isValid: boolean; error?: string } => {
     const maxSizes = {
-      video: 500 * 1024 * 1024, // 500MB
+      video: 3.5 * 1024 * 1024 * 1024, // 3,5 GB
       presentation: 100 * 1024 * 1024, // 100MB
       document: 50 * 1024 * 1024 // 50MB
     };
@@ -1356,8 +1352,9 @@ export default function AdvancedCourseCreator() {
 
     // Check file size
     if (file.size > maxSizes[type as keyof typeof maxSizes]) {
-      const maxSizeMB = Math.round(maxSizes[type as keyof typeof maxSizes] / (1024 * 1024));
-      return { isValid: false, error: `Dosya boyutu ${maxSizeMB}MB'ı aşmamalıdır` };
+      const max = maxSizes[type as keyof typeof maxSizes] / (1024 * 1024);
+      const label = max >= 1024 ? `${(max / 1024).toLocaleString('tr-TR')} GB` : `${max} MB`;
+      return { isValid: false, error: `Dosya çok büyük. En fazla ${label} olabilir.` };
     }
 
     // Check file type
@@ -1999,7 +1996,7 @@ export default function AdvancedCourseCreator() {
                   <Input
                     id="title"
                     placeholder="Örnek: Modern web geliştirme"
-                    className={`h-14 px-4  focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 bg-white text-[18px] font-bold text-[#00201d] placeholder:font-semibold placeholder:text-[#9bb0ad] ${validationErrors.title ? ' bg-red-50/40' : ''}`}
+                    className={`h-14 px-4  focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 text-[18px] font-bold text-[#00201d] placeholder:font-semibold placeholder:text-[#9bb0ad] ${validationErrors.title ? 'bg-red-50' : 'bg-[#f1f3f5]'}`}
                     value={courseData.title}
                     onChange={(e) => {
                       setCourseData(prev => ({ ...prev, title: e.target.value }));
@@ -2019,7 +2016,7 @@ export default function AdvancedCourseCreator() {
                   <Input
                     id="subtitle"
                     placeholder="Örnek: Sıfırdan başlayıp gerçek bir proje yayınla"
-                    className={`h-12 px-4  focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 bg-white text-[15px] ${validationErrors.subtitle ? ' bg-red-50/40' : ''}`}
+                    className={`h-12 px-4  focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 text-[15px] ${validationErrors.subtitle ? 'bg-red-50' : 'bg-[#f1f3f5]'}`}
                     value={courseData.subtitle}
                     onChange={(e) => {
                       setCourseData(prev => ({ ...prev, subtitle: e.target.value }));
@@ -2038,7 +2035,7 @@ export default function AdvancedCourseCreator() {
                     id="description"
                     placeholder="Bu kurs kimin için, sonunda ne yapabilecekler, neden seninle öğrenmeliler?"
                     rows={9}
-                    className={`px-4 py-3.5  focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 bg-white text-[15px] leading-relaxed resize-y ${validationErrors.description ? ' bg-red-50/40' : ''}`}
+                    className={`px-4 py-3.5  focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 text-[15px] leading-relaxed resize-y ${validationErrors.description ? 'bg-red-50' : 'bg-[#f1f3f5]'}`}
                     value={courseData.description}
                     onChange={(e) => {
                       setCourseData(prev => ({ ...prev, description: e.target.value }));
@@ -2102,7 +2099,7 @@ export default function AdvancedCourseCreator() {
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); videoInputRef.current?.click(); } }}
-                    className="group relative  bg-white transition-[box-shadow] duration-200 cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005c55]"
+                    className="group relative  bg-[#f1f3f5] transition-[box-shadow] duration-200 cursor-pointer overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005c55]"
                     onClick={() => videoInputRef.current?.click()}
                   >
                     <input ref={videoInputRef} type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
@@ -2154,7 +2151,7 @@ export default function AdvancedCourseCreator() {
                     setCourseData(prev => ({ ...prev, category: val, subcategory: '' }));
                     if (validationErrors.category) setValidationErrors(prev => ({ ...prev, category: '' }));
                   }}>
-                    <SelectTrigger className="h-11  bg-white focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0">
+                    <SelectTrigger className="h-11  bg-[#f1f3f5] focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0">
                       <SelectValue placeholder="Seç" />
                     </SelectTrigger>
                     <SelectContent className="">
@@ -2168,7 +2165,7 @@ export default function AdvancedCourseCreator() {
                 <div>
                   <Label className="block text-[13px] font-bold text-[#00201d] mb-2">Alt kategori</Label>
                   <Select value={courseData.subcategory} onValueChange={(val) => setCourseData(prev => ({ ...prev, subcategory: val }))}>
-                    <SelectTrigger className="h-11  bg-white focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0 disabled:opacity-50" disabled={!courseData.category}>
+                    <SelectTrigger className="h-11  bg-[#f1f3f5] focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0 disabled:opacity-50" disabled={!courseData.category}>
                       <SelectValue placeholder={courseData.category ? 'Seç' : 'Önce kategori'} />
                     </SelectTrigger>
                     <SelectContent className="">
@@ -2182,7 +2179,7 @@ export default function AdvancedCourseCreator() {
                 <div>
                   <Label className="block text-[13px] font-bold text-[#00201d] mb-2">Anlatım dili</Label>
                   <Select value={courseData.language || ''} onValueChange={(val) => setCourseData(prev => ({ ...prev, language: val }))}>
-                    <SelectTrigger className="h-11  bg-white focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0">
+                    <SelectTrigger className="h-11  bg-[#f1f3f5] focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0">
                       <SelectValue placeholder="Seç" />
                     </SelectTrigger>
                     <SelectContent className="">
@@ -2196,7 +2193,7 @@ export default function AdvancedCourseCreator() {
                 <div>
                   <Label className="block text-[13px] font-bold text-[#00201d] mb-2">Seviye</Label>
                   <Select value={courseData.level || ''} onValueChange={(val) => setCourseData(prev => ({ ...prev, level: val as any }))}>
-                    <SelectTrigger className="h-11  bg-white focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0">
+                    <SelectTrigger className="h-11  bg-[#f1f3f5] focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0">
                       <SelectValue placeholder="Seç" />
                     </SelectTrigger>
                     <SelectContent className="">
@@ -2672,7 +2669,7 @@ export default function AdvancedCourseCreator() {
                   value={courseData.currency || ''}
                   onValueChange={(value) => setCourseData(prev => ({ ...prev, currency: value, price: '' as any }))}
                 >
-                  <SelectTrigger className="h-12  bg-white focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0 text-[15px] font-semibold">
+                  <SelectTrigger className="h-12  bg-[#f1f3f5] focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0 text-[15px] font-semibold">
                     <SelectValue placeholder="Para birimi seç" />
                   </SelectTrigger>
                   <SelectContent className=" max-h-[300px]">
@@ -2699,7 +2696,7 @@ export default function AdvancedCourseCreator() {
                   }}
                   disabled={!courseData.currency}
                 >
-                  <SelectTrigger className="h-12  bg-white focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0 text-[16px] font-bold">
+                  <SelectTrigger className="h-12  bg-[#f1f3f5] focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0 text-[16px] font-bold">
                     <SelectValue placeholder={!courseData.currency ? 'Önce para birimini seç' : 'Fiyat seç'} />
                   </SelectTrigger>
                   <SelectContent className=" max-h-[300px]">
@@ -2718,9 +2715,6 @@ export default function AdvancedCourseCreator() {
               <p className="text-[13px] font-bold text-[#4a6360]">Öğrencinin gördüğü fiyat</p>
               <p className="mt-2 text-[34px] leading-none font-extrabold tracking-[-0.02em] tabular-nums text-[#00201d]">
                 {chosenPrice ? chosenPrice.displayPrice : '—'}
-              </p>
-              <p className="mt-3 text-[13px] text-[#4a6360] leading-relaxed">
-                Kazancının dökümü (vergi ve payın) Kazanç → Gelir raporu sayfasında.
               </p>
             </aside>
           </div>
@@ -2749,7 +2743,7 @@ export default function AdvancedCourseCreator() {
                           : required ? 'Bir beceri daha' : 'Ek beceri (isteğe bağlı)'}
                         value={objective}
                         onChange={(e) => updateLearningObjective(index, e.target.value)}
-                        className="h-11 pl-4 pr-16  bg-white focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 text-[14.5px]"
+                        className="h-11 pl-4 pr-16  bg-[#f1f3f5] focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 text-[14.5px]"
                         maxLength={160}
                       />
                       <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] tabular-nums text-[#9bb0ad]">
@@ -2806,7 +2800,7 @@ export default function AdvancedCourseCreator() {
                         placeholder="INDIRIM20"
                         value={couponData.code}
                         onChange={(e) => setCouponData(prev => ({ ...prev, code: e.target.value.toUpperCase().replace(/\s/g, '') }))}
-                        className="h-11  bg-white focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 font-bold tracking-[0.12em]"
+                        className="h-11  bg-[#f1f3f5] focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 font-bold tracking-[0.12em]"
                       />
                     </div>
                     <div>
@@ -2818,7 +2812,7 @@ export default function AdvancedCourseCreator() {
                           if (option) setCouponData(prev => ({ ...prev, priceLevel: option.level, discountPrice: option.value }));
                         }}
                       >
-                        <SelectTrigger className="h-11  bg-white focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0">
+                        <SelectTrigger className="h-11  bg-[#f1f3f5] focus:ring-2 focus:ring-[#005c55]/55 focus:ring-offset-0">
                           <SelectValue placeholder="Fiyat seç" />
                         </SelectTrigger>
                         <SelectContent className="">
@@ -2842,7 +2836,7 @@ export default function AdvancedCourseCreator() {
                         placeholder="100"
                         value={couponData.usageLimit || ''}
                         onChange={(e) => setCouponData(prev => ({ ...prev, usageLimit: Number(e.target.value) }))}
-                        className="h-11  bg-white focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 tabular-nums"
+                        className="h-11  bg-[#f1f3f5] focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0 tabular-nums"
                       />
                     </div>
                     <div>
@@ -2851,12 +2845,12 @@ export default function AdvancedCourseCreator() {
                         type="date"
                         value={couponData.validUntil}
                         onChange={(e) => setCouponData(prev => ({ ...prev, validUntil: e.target.value }))}
-                        className="h-11  bg-white focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0"
+                        className="h-11  bg-[#f1f3f5] focus-visible:ring-2 focus-visible:ring-[#005c55]/55 focus-visible:ring-offset-0"
                       />
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-4  bg-white px-4 py-3.5">
+                  <div className="flex items-center justify-between gap-4 bg-[#f1f3f5] px-4 py-3.5">
                     <div>
                       <p className="text-[14px] font-bold text-[#00201d]">Kupon açık</p>
                       <p className="text-[12.5px] text-[#4a6360] mt-0.5">Kapatırsan kod çalışmaz ama silinmez.</p>
@@ -2916,7 +2910,7 @@ export default function AdvancedCourseCreator() {
                   <span aria-hidden className="absolute -right-3 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-white" />
                   <p className="text-[12.5px] text-[#a9cfc9]">Kupon kodu</p>
                   <p className="mt-1 text-[24px] font-extrabold tracking-[0.12em] text-[#9cf2e8] break-all">{couponData.code || 'KODUN'}</p>
-                  <div className="mt-4 pt-4 text-[13px] text-[#cfe7e3] leading-relaxed bg-[#F5F6F8]">
+                  <div className="mt-4 pt-4 text-[13px] text-[#cfe7e3] leading-relaxed">
                     {couponData.priceLevel > 0
                       ? <>Bu kodla kurs <b className="text-white">{couponData.discountPrice} {courseData.currency}</b> olur.</>
                       : 'İndirimli fiyatı seçince burada görünür.'}
@@ -3043,29 +3037,25 @@ export default function AdvancedCourseCreator() {
       </>}
     >
       <div>
-        <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-6 lg:gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6 lg:gap-8 items-start">
 
           {/* Bölümler: sırası yok, istediğinden başla */}
           <div className="lg:sticky lg:top-24 min-w-0">
             <nav aria-label="Kurs bölümleri" className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0 -mx-4 px-4 lg:mx-0 lg:px-0">
               {steps.map(step => {
                 const isActive = currentStep === step.id;
-                const Icon = step.icon;
                 return (
                   <button
                     key={step.id}
                     type="button"
                     onClick={() => goToSection(step.id)}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`shrink-0 lg:w-full flex items-center gap-3 px-3.5 h-11  text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005c55]/40 ${isActive
-                      ? 'bg-[#9cf2e8] text-[#00201d]'
-                      : 'text-[#3d5754] hover:bg-white hover:text-[#00201d]'
+                    className={`shrink-0 lg:w-full px-4 lg:px-5 h-12 lg:h-[60px] text-left text-[16px] lg:text-[18px] font-extrabold tracking-[-0.015em] whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#005c55]/40 ${isActive
+                      ? 'bg-[#00201d] text-[#9cf2e8]'
+                      : 'bg-white text-[#00201d] hover:bg-[#d9f3ee]'
                       }`}
                   >
-                    <Icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-[#00201d]' : 'text-[#5f8a84]'}`} strokeWidth={isActive ? 2.2 : 1.9} />
-                    <span className={`text-[14.5px] whitespace-nowrap ${isActive ? 'font-bold' : 'font-semibold'}`}>
-                      {step.title}
-                    </span>
+                    {step.title}
                   </button>
                 );
               })}
@@ -3212,11 +3202,6 @@ export default function AdvancedCourseCreator() {
                         {uploadType === 'video' ? 'Video Yükle' :
                           uploadType === 'presentation' ? 'Slayt Yükle' : 'Belge Yükle'}
                       </h3>
-                      <p className="text-sm text-[#4a6360] dark:text-slate-400 mt-0.5">
-                        {uploadType === 'video' ? 'MP4, AVI, MOV, MKV • Maks. 500MB' :
-                          uploadType === 'presentation' ? 'PPT, PPTX, PDF • Maks. 100MB' :
-                            'PDF, DOC, DOCX, TXT • Maks. 50MB'}
-                      </p>
                     </div>
                   </div>
                   <button
@@ -3232,12 +3217,8 @@ export default function AdvancedCourseCreator() {
               <div className="px-8 py-6">
                 <div
                   className={`relative  p-8 text-center transition-all duration-200 cursor-pointer ${isDragOver
-                    ? ' bg-[#ecfbf8] dark:bg-brand-900/20 scale-[1.01]'
-                    : uploadType === 'video'
-                      ? ' hover:bg-[#ecfbf8]/50 dark:hover:bg-brand-900/10'
-                      : uploadType === 'presentation'
-                        ? ' hover:bg-[#ecfbf8]/50 dark:hover:bg-blue-900/10'
-                        : ' hover:bg-[#ecfbf8]/50 dark:hover:bg-emerald-900/10'
+                    ? 'bg-[#d9f3ee] scale-[1.01]'
+                    : 'bg-[#f1f3f5] hover:bg-[#ecfbf8]'
                     }`}
                   onDragOver={handleDragOver}
                   onDragLeave={handleDragLeave}
@@ -3283,16 +3264,6 @@ export default function AdvancedCourseCreator() {
                     </div>
                   </div>
                 </div>
-
-                {/* Warning for video */}
-                {uploadType === 'video' && (
-                  <div className="mt-4 flex items-start gap-3 p-4  bg-amber-50 dark:bg-amber-900/20">
-                    <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-                    <p className="text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
-                      Video yüklendikten sonra HLS formatına dönüştürme başlar. Bu işlem sırasında <strong>sayfayı yenilemek bazı verilerin kaybolmasına neden olabilir.</strong>
-                    </p>
-                  </div>
-                )}
 
                 <div className="flex gap-3 mt-5">
                   <Button
