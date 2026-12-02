@@ -701,6 +701,7 @@ const CoursePlayer = () => {
                                 videoType={videoType}
                                 poster={content.course.image_path}
                                 onEnded={handleVideoEnded}
+                                onRefresh={() => queryClient.refetchQueries({ queryKey: ['course-player', id] })}
                                 title={activeLesson.title}
                             />
                         ) : (

@@ -30,7 +30,42 @@ interface HLSVideoPlayerProps {
     onTimeUpdate?: (currentTime: number, duration: number) => void;
     autoPlay?: boolean;
     title?: string;
+    /** Bağlantının süresi dolduysa yeni adres istemek için */
+    onRefresh?: () => Promise<unknown>;
 }
+
+/*
+ * Veri tüketimi ayarları.
+ *
+ * Öğrenci videonun ortasında çıkabilir; bu yüzden video parça parça ve yalnız
+ * izlendikçe iner. Oynat'a basılmadan hiç parça inmez. İlk yarım dakikada az,
+ * izlemeye devam ederse biraz daha fazla ön yükleme yapılır.
+ */
+const BUFFER_START = 12;      // saniye
+const BUFFER_STEADY = 24;
+const STEADY_AFTER = 30;      // bu kadar izleyince BUFFER_STEADY'ye geçilir
+/** Otomatik modda çıkılacak en yüksek kalite; üstünü öğrenci elle seçer. */
+const AUTO_MAX_HEIGHT = 720;
+const START_HEIGHT = 480;
+const MAX_NETWORK_RETRY = 4;
+
+/** Dik çekilmiş videoda kaliteyi kısa kenar belirler. */
+const qualityOf = (level: { width: number; height: number }) =>
+    Math.min(level.height, level.width || level.height);
+
+/** Ekrandaki boyuta yeten en düşük kalite (en çok AUTO_MAX_HEIGHT). */
+const autoCap = (levels: { width: number; height: number }[], box: { width: number; height: number }) => {
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = box.width * ratio;
+    const h = box.height * ratio;
+    let cap = 0;
+    for (let i = 0; i < levels.length; i++) {
+        if (i > 0 && qualityOf(levels[i]) > AUTO_MAX_HEIGHT) break;
+        cap = i;
+        if (levels[i].width >= w || levels[i].height >= h) break;
+    }
+    return cap;
+};
 
 const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
     src,
@@ -39,7 +74,8 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
     onEnded,
     onTimeUpdate,
     autoPlay = false,
-    title
+    title,
+    onRefresh
 }) => {
     const videoRef = useRef<HTMLVideoElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
@@ -58,6 +94,24 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
     const [showControls, setShowControls] = useState(true);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [reloadKey, setReloadKey] = useState(0);
+    const resumeAtRef = useRef(0);
+    const onRefreshRef = useRef(onRefresh);
+    onRefreshRef.current = onRefresh;
+
+    // Adresin sonundaki imza yenilenebilir; video aynıysa baştan yüklenmesin.
+    const srcPath = src.split('?')[0];
+    const srcRef = useRef(src);
+    srcRef.current = src;
+
+    const retry = async () => {
+        await onRefreshRef.current?.().catch(() => { });
+        // Yeni adresin bileşene ulaşması için bir an bekle
+        window.setTimeout(() => {
+            setError(null);
+            setReloadKey(k => k + 1);
+        }, 50);
+    };
 
     // Quality & Settings
     const [qualityLevels, setQualityLevels] = useState<QualityLevel[]>([]);
@@ -69,9 +123,17 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
     // HLS Setup
     useEffect(() => {
         const video = videoRef.current;
+        const src = srcRef.current;
         if (!video || !src) return;
 
+        let cleanup = () => { };
+        let retryTimer = 0;
+        let mediaRetries = 0;
+
         const destroyHls = () => {
+            window.clearTimeout(retryTimer);
+            cleanup();
+            cleanup = () => { };
             if (hlsRef.current) {
                 hlsRef.current.destroy();
                 hlsRef.current = null;
@@ -89,12 +151,62 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
                 const hls = new Hls({
                     enableWorker: true,
                     lowLatencyMode: false,
-                    maxBufferLength: 30,
-                    maxMaxBufferLength: 60,
-                    startLevel: -1, // auto
-                    capLevelToPlayerSize: true,
-                    testBandwidth: true,
+                    autoStartLoad: false,          // oynat'a basılmadan parça inmez
+                    maxBufferLength: BUFFER_START,
+                    maxMaxBufferLength: BUFFER_START,
+                    maxBufferSize: 0,              // süre sınırı geçerli olsun
+                    backBufferLength: 90,          // geri sarınca yeniden inmesin
+                    testBandwidth: false,
+                    startFragPrefetch: false,
                 });
+
+                let started = false;
+                let networkRetries = 0;
+                let watched = 0;
+                let lastTime = -1;
+
+                const applyCap = () => {
+                    if (!hls.levels?.length) return;
+                    const box = containerRef.current?.getBoundingClientRect();
+                    if (box?.width) hls.autoLevelCapping = autoCap(hls.levels, box);
+                };
+
+                const applyBuffer = () => {
+                    const rate = Math.max(1, video.playbackRate || 1);
+                    const seconds = (watched > STEADY_AFTER ? BUFFER_STEADY : BUFFER_START) * rate;
+                    hls.config.maxBufferLength = seconds;
+                    hls.config.maxMaxBufferLength = seconds;
+                };
+
+                const start = () => {
+                    if (started || !hls.levels?.length) return;
+                    started = true;
+                    applyCap();
+                    hls.startLoad(resumeAtRef.current || -1);
+                    if (resumeAtRef.current) {
+                        video.currentTime = resumeAtRef.current;
+                        resumeAtRef.current = 0;
+                    }
+                };
+
+                const onPlay = () => start();
+                const onTime = () => {
+                    const step = video.currentTime - lastTime;
+                    if (step > 0 && step < 2) watched += step;
+                    lastTime = video.currentTime;
+                    applyBuffer();
+                };
+                video.addEventListener('play', onPlay);
+                video.addEventListener('timeupdate', onTime);
+                video.addEventListener('ratechange', applyBuffer);
+                const observer = new ResizeObserver(applyCap);
+                if (containerRef.current) observer.observe(containerRef.current);
+                cleanup = () => {
+                    video.removeEventListener('play', onPlay);
+                    video.removeEventListener('timeupdate', onTime);
+                    video.removeEventListener('ratechange', applyBuffer);
+                    observer.disconnect();
+                };
 
                 hls.loadSource(src);
                 hls.attachMedia(video);
@@ -113,47 +225,55 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
                     setQualityLevels(levels);
                     setIsLoading(false);
 
-                    if (autoPlay) {
+                    // Orta kaliteyle başla; hız yetiyorsa kendisi yükseltir
+                    applyCap();
+                    let first = 0;
+                    data.levels.forEach((l, i) => { if (qualityOf(l) <= START_HEIGHT) first = i; });
+                    const cap = hls.autoLevelCapping;
+                    hls.startLevel = cap >= 0 ? Math.min(first, cap) : first;
+
+                    if (autoPlay || !video.paused) {
+                        start();
                         video.play().catch(() => { });
                     }
                 });
 
-                hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
-                    // Eğer auto modda ise, aktif seviyeyi UI'da göster
-                    if (hls.autoLevelEnabled) {
-                        setCurrentQuality(-1);
-                    }
-                });
+                hls.on(Hls.Events.FRAG_LOADED, () => { networkRetries = 0; });
 
                 hls.on(Hls.Events.ERROR, (_event, data) => {
-                    if (data.fatal) {
-                        switch (data.type) {
-                            case Hls.ErrorTypes.NETWORK_ERROR:
-                                console.error('HLS network error - trying to recover...');
-                                hls.startLoad();
-                                break;
-                            case Hls.ErrorTypes.MEDIA_ERROR:
-                                console.error('HLS media error - trying to recover...');
-                                hls.recoverMediaError();
-                                break;
-                            default:
-                                setError('Video yüklenirken bir hata oluştu. Lütfen tekrar deneyin.');
-                                destroyHls();
-                                break;
-                        }
+                    if (!data.fatal) return;
+                    const expired = data.response?.code === 403;
+                    if (data.type === Hls.ErrorTypes.NETWORK_ERROR && !expired && started && networkRetries < MAX_NETWORK_RETRY) {
+                        networkRetries += 1;
+                        // Sonsuz deneme hem veriyi hem sunucuyu yorar: aralık açılır, sonra bırakılır
+                        retryTimer = window.setTimeout(() => hls.startLoad(), 1000 * 2 ** networkRetries);
+                        return;
                     }
+                    if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2) {
+                        mediaRetries += 1;
+                        hls.recoverMediaError();
+                        return;
+                    }
+                    resumeAtRef.current = video.currentTime || resumeAtRef.current;
+                    setError(expired
+                        ? 'Video bağlantısının süresi doldu.'
+                        : 'Video yüklenirken bir hata oluştu.');
+                    destroyHls();
                 });
 
                 hlsRef.current = hls;
             } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                // Safari native HLS
+                // iPhone kendi oynatıcısı: oynat'a basılana kadar inmez
+                video.preload = 'none';
                 video.src = src;
+                if (autoPlay) video.play().catch(() => { });
                 setIsLoading(false);
             } else {
                 setError('Tarayıcınız HLS video formatını desteklemiyor.');
             }
         } else {
-            // MP4 fallback
+            // MP4: yalnız süre bilgisi önden iner, gerisi izlendikçe
+            video.preload = 'metadata';
             video.src = src;
             setIsLoading(false);
             if (autoPlay) {
@@ -164,7 +284,7 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
         return () => {
             destroyHls();
         };
-    }, [src, videoType, autoPlay]);
+    }, [srcPath, videoType, autoPlay, reloadKey]);
 
     // Video event listeners
     useEffect(() => {
@@ -173,8 +293,10 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
 
         const handleTimeUpdate = () => {
             setCurrentTime(video.currentTime);
-            if (video.buffered.length > 0) {
-                setBuffered(video.buffered.end(video.buffered.length - 1));
+            for (let i = 0; i < video.buffered.length; i++) {
+                if (video.buffered.start(i) <= video.currentTime + 0.5 && video.currentTime <= video.buffered.end(i)) {
+                    setBuffered(video.buffered.end(i));
+                }
             }
             onTimeUpdate?.(video.currentTime, video.duration);
         };
@@ -206,7 +328,7 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
             video.removeEventListener('waiting', handleWaiting);
             video.removeEventListener('canplay', handleCanPlay);
         };
-    }, [onEnded, onTimeUpdate]);
+    }, [onEnded, onTimeUpdate, reloadKey]);
 
     // Controls auto-hide
     const resetControlsTimeout = useCallback(() => {
@@ -250,7 +372,7 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
                     break;
                 case 'ArrowRight':
                     e.preventDefault();
-                    video.currentTime = Math.min(video.duration, video.currentTime + 10);
+                    if (Number.isFinite(video.duration)) video.currentTime = Math.min(video.duration, video.currentTime + 10);
                     resetControlsTimeout();
                     break;
                 case 'ArrowUp':
@@ -348,6 +470,7 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
         const bar = progressRef.current;
         if (!video || !bar) return;
         const rect = bar.getBoundingClientRect();
+        if (!Number.isFinite(video.duration)) return; // henüz başlamadı
         const pos = (e.clientX - rect.left) / rect.width;
         video.currentTime = pos * video.duration;
     };
@@ -355,13 +478,9 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
     const setQuality = (levelIndex: number) => {
         const hls = hlsRef.current;
         if (!hls) return;
-        if (levelIndex === -1) {
-            hls.currentLevel = -1; // auto
-            setCurrentQuality(-1);
-        } else {
-            hls.currentLevel = levelIndex;
-            setCurrentQuality(levelIndex);
-        }
+        // nextLevel: izlenen parça atılmaz, sıradaki parçadan itibaren değişir
+        hls.nextLevel = levelIndex;
+        setCurrentQuality(levelIndex);
         setShowSettings(false);
         setSettingsTab('main');
     };
@@ -378,6 +497,7 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
     const skip = (seconds: number) => {
         const video = videoRef.current;
         if (!video) return;
+        if (!Number.isFinite(video.duration)) return;
         video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + seconds));
         resetControlsTimeout();
     };
@@ -419,10 +539,7 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
                     </div>
                     <p className="text-lg font-semibold">{error}</p>
                     <button
-                        onClick={() => {
-                            setError(null);
-                            if (videoRef.current) videoRef.current.load();
-                        }}
+                        onClick={retry}
                         className="px-6 py-2 bg-white/10 hover:bg-white/20  transition-colors text-sm"
                     >
                         Tekrar Dene
@@ -453,7 +570,7 @@ const HLSVideoPlayer: React.FC<HLSVideoPlayerProps> = ({
                 className="w-full h-full video-click-area cursor-pointer"
                 poster={poster}
                 playsInline
-                preload="auto"
+                preload="none"
             />
 
             {/* Loading Spinner */}
