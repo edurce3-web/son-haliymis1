@@ -344,7 +344,7 @@ const CoursePlayer = () => {
             const res = await fetch(`${API_BASE_URL}/courses/${id}/questions`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-                body: JSON.stringify({ title: questionTitle, content: questionContent, lessonId: activeLessonId })
+                body: JSON.stringify({ title: questionTitle, content: questionContent, lessonId: activeLesson?.is_archived ? null : activeLessonId })
             });
             if (!res.ok) throw new Error('Soru gönderilemedi');
             return res.json();
@@ -507,7 +507,7 @@ const CoursePlayer = () => {
         .find((l: any) => l.lesson_id === activeLessonId);
 
     const handleLessonComplete = () => {
-        if (activeLessonId) {
+        if (activeLessonId && !activeLesson?.is_archived) {
             completeMutation.mutate(activeLessonId);
         }
     };
@@ -538,8 +538,10 @@ const CoursePlayer = () => {
         ? allLessons[activeIndex + 1]
         : null;
 
-    const completedCount = allLessons.filter((l: any) => l.is_completed).length;
-    const totalCount = allLessons.length;
+    // Eğitmenin kaldırdığı dersler izlenebilir ama ilerlemeye sayılmaz
+    const countedLessons = allLessons.filter((l: any) => !l.is_archived);
+    const completedCount = countedLessons.filter((l: any) => l.is_completed).length;
+    const totalCount = countedLessons.length;
     const progressPercent = Math.round((completedCount / (totalCount || 1)) * 100);
 
     const videoSrc = activeLesson?.video_url || '';
@@ -727,7 +729,7 @@ const CoursePlayer = () => {
                                 <div className="space-y-3 flex-1">
                                     <div className="flex items-center gap-3">
                                         <Badge variant="outline" className="bg-brand-500/10 text-brand-400 px-3 py-1 rounded-full font-semibold">
-                                            Ders {activeLesson?.sort_order || '-'}
+                                            {activeLesson?.is_archived ? 'Kaldırılan ders' : <>Ders {activeLesson?.sort_order || '-'}</>}
                                         </Badge>
                                         <span className="text-sm font-medium text-slate-400 flex items-center gap-1.5">
                                             <MonitorPlay className="w-4 h-4" /> {formatDuration(activeLesson?.duration_seconds || activeLesson?.duration_minutes || 0)}
@@ -738,7 +740,7 @@ const CoursePlayer = () => {
                                     </h2>
                                 </div>
 
-                                <Button
+                                {!activeLesson?.is_archived && <Button
                                     onClick={handleLessonComplete}
                                     disabled={activeLesson?.is_completed || completeMutation.isPending}
                                     size="lg"
@@ -754,7 +756,7 @@ const CoursePlayer = () => {
                                     ) : (
                                         'Tamamlandı İşaretle'
                                     )}
-                                </Button>
+                                </Button>}
                             </div>
 
                             {/* Ders gezinmesi — kaldığın yerden ileri geri git */}
@@ -990,7 +992,7 @@ const CoursePlayer = () => {
                                     )}
 
                                     <TabsContent value="notes" className="mt-0 outline-none animate-in fade-in slide-in-from-bottom-4 duration-500">
-                                        <NotesTab courseId={Number(id)} lessonId={activeLessonId} />
+                                        <NotesTab courseId={Number(id)} lessonId={activeLesson?.is_archived ? null : activeLessonId} />
                                     </TabsContent>
 
                                     {/* ===== KAYNAKLAR ===== */}
@@ -1083,11 +1085,11 @@ const CoursePlayer = () => {
                                 <AccordionItem key={section.section_id} value={`item-${idx}`} className="bg-slate-950/40  overflow-hidden">
                                     <AccordionTrigger className="hover:no-underline px-5 py-4 hover:bg-slate-800/50 transition-colors group">
                                         <div className="flex flex-col items-start gap-1">
-                                            <div className="flex items-center gap-2 mb-1">
+                                            {!section.is_archived && <div className="flex items-center gap-2 mb-1">
                                                 <Badge variant="secondary" className="bg-brand-500/10 text-brand-300 px-2 py-0 text-[9px] uppercase tracking-widest rounded-full">
                                                     Bölüm {idx + 1}
                                                 </Badge>
-                                            </div>
+                                            </div>}
                                             <span className="text-[15px] font-semibold text-slate-200 text-left group-data-[state=open]:text-brand-300 transition-colors leading-tight">
                                                 {section.title}
                                             </span>
@@ -1115,7 +1117,7 @@ const CoursePlayer = () => {
                                                             "flex gap-3 p-3  transition-all text-left relative group overflow-hidden",
                                                             isActive
                                                                 ? "bg-brand-500/10 shadow-inner"
-                                                                : "hover:bg-slate-800/50 bg-[#F5F6F8]"
+                                                                : "hover:bg-slate-800/50"
                                                         )}
                                                     >
                                                         {isActive && <div className="absolute left-0 top-0 bottom-0 w-1 bg-brand-500 "></div>}

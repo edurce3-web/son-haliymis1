@@ -516,6 +516,8 @@ const en: Record<string, string> = {
     "Dersleri bölümlere ayır, videolarını yükle.": "Split lessons into sections and upload your videos.",
     "Dersleri izleyebilir, not alabilir ve duyuruları görebilirsiniz. Soru-cevap, değerlendirme ve eğitmene mesaj bu kursta kapalıdır.": "You can watch lessons, take notes and see announcements. Q&A, reviews and messaging the instructor are turned off for this course.",
     "Desktop, tablet ve mobil testleri başarılı": "Desktop, tablet and mobile tests passed",
+    "Kaldırılan ders": "Removed lesson",
+    "Kaldırılan dersler": "Removed lessons",
     "Destek": "Support",
     "Desteklenen formatlar: MP4, MOV, AVI, MKV, WebM (Max: 2GB)": "Supported formats: MP4, MOV, AVI, MKV, WebM (Max: 2GB)",
     "Desteklenmeyen dosya formatı": "Unsupported file format",
