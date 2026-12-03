@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { API_BASE_URL } from '@/lib/api';
+import { uploadVideoInParts } from '@/lib/videoUpload';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1458,12 +1459,31 @@ export default function AdvancedCourseCreator() {
             }
           };
 
-          xhr.onerror = () => reject(new Error('Network error'));
+          xhr.onerror = () => reject(new Error('İnternet bağlantısı koptu ya da sunucu yanıt vermedi.'));
           xhr.send(body);
         });
       };
 
+      let lastShown = 0;
+      const showProgress = (ratio: number) => {
+        // Her küçük ilerlemede bütün sayfayı yeniden çizme
+        if (ratio < 1 && Math.abs(ratio - lastShown) < 0.005) return;
+        lastShown = ratio;
+        setCourseData(prev => ({
+          ...prev,
+          sections: prev.sections.map(s => s.id === activeLesson.sectionId
+            ? { ...s, lessons: s.lessons.map(l => l.id === activeLesson.lessonId ? { ...l, uploadProgress: Math.max(0.001, ratio) } : l) }
+            : s),
+        }));
+      };
+
       if (fileType === 'video') {
+        result = await uploadVideoInParts({ file, lessonId: lessonIdToSend, courseSlug, onProgress: showProgress });
+      }
+
+      if (result) {
+        // Parçalı yükleme tamamlandı
+      } else if (fileType === 'video') {
         console.log('Uploading video with Lesson ID:', lessonIdToSend, 'Original lessonId:', activeLesson.lessonId);
 
         // Video için ayrı endpoint kullan
