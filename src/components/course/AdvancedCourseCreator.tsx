@@ -212,6 +212,8 @@ interface CourseLesson {
   fileName?: string;
   uploadDate?: string;
   errorMessage?: string;
+  /** Yarım kalmış yükleme (sunucuda bekliyor) */
+  pendingUpload?: { uploadId: string; name: string; percent: number };
   /** Sunucudaki işleme kuyruğundan gelen ilerleme (0-100) */
   processingProgress?: number;
   /** İşlemenin hangi aşamada olduğu ("480p hazır", "12/60 parça yüklendi" ...) */
@@ -490,7 +492,7 @@ export default function AdvancedCourseCreator() {
   // kaldığı yerden sürüyor.
   useEffect(() => {
     const isUploading = courseData.sections.some(s =>
-      s.lessons.some(l => l.processingStatus === 'uploading')
+      s.lessons.some(l => l.uploadProgress != null && l.uploadProgress < 1)
     );
 
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -1328,6 +1330,25 @@ export default function AdvancedCourseCreator() {
     }
   };
 
+  /** Yarım kalan yüklemeden vazgeç: sunucudaki yarım dosya silinir. */
+  const discardPendingUpload = async (sectionId: string, lesson: CourseLesson) => {
+    if (!lesson.pendingUpload) return;
+    const res = await fetch(`${API_BASE_URL}/upload/video/${lesson.pendingUpload.uploadId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` },
+    }).catch(() => null);
+    if (!res || (!res.ok && res.status !== 404)) {
+      toast.error('Yarım dosya silinemedi, tekrar dene');
+      return;
+    }
+    setCourseData(prev => ({
+      ...prev,
+      sections: prev.sections.map(s => s.id === sectionId
+        ? { ...s, lessons: s.lessons.map(l => l.id === lesson.id ? { ...l, pendingUpload: undefined } : l) }
+        : s),
+    }));
+  };
+
   // File validation function
   const validateFile = (file: File, type: string): { isValid: boolean; error?: string } => {
     const maxSizes = {
@@ -1382,7 +1403,10 @@ export default function AdvancedCourseCreator() {
                   ...l,
                   type: fileType,
                   fileName: fileName,
-                  uploadProgress: 0.1,
+                  uploadProgress: 0.001,
+                  processingStatus: undefined,
+                  errorMessage: undefined,
+                  pendingUpload: undefined,
                   uploadDate: new Date().toLocaleDateString('tr-TR')
                 }
                 : l
@@ -1580,7 +1604,7 @@ export default function AdvancedCourseCreator() {
     if (activePollsRef.current.has(dbLessonId)) return;
     activePollsRef.current.add(dbLessonId);
 
-    const maxAttempts = 360; // 60 dakika (10 saniye * 360)
+    const maxAttempts = 4320; // 12 saat (10 saniye * 4320)
     let attempts = 0;
 
     const applyToUi = (patch: Record<string, unknown>) => {
@@ -2418,8 +2442,23 @@ export default function AdvancedCourseCreator() {
                                                           onClick={() => handleFileUpload(section.id, lesson.id, 'video', lesson.dbLessonId)} 
                                                           disabled={!lesson.titleSaved}
                                                         >
-                                                          <Video className="w-4 h-4" /> Video yükle
+                                                          <Video className="w-4 h-4" /> {lesson.pendingUpload ? 'Yüklemeye devam et' : 'Video yükle'}
                                                         </Button>
+                                                        {lesson.pendingUpload && (
+                                                          <div className="w-full max-w-[420px] bg-[#f3f4f4] px-3.5 py-3">
+                                                            <div className="flex items-baseline justify-between gap-3">
+                                                              <span className="min-w-0 truncate text-[13px] font-bold text-[#00201d]">{lesson.pendingUpload.name}</span>
+                                                              <span className="shrink-0 text-[12.5px] font-bold tabular-nums text-[#8a5a0b]">%{lesson.pendingUpload.percent} yüklendi</span>
+                                                            </div>
+                                                            <div className="mt-2 h-1.5 w-full bg-[#dadfdd] rounded-full overflow-hidden">
+                                                              <div className="h-full bg-[#d08a1c] rounded-full" style={{ width: `${Math.max(2, lesson.pendingUpload.percent)}%` }} />
+                                                            </div>
+                                                            <p className="mt-2 text-[12.5px] text-[#4a6360]">
+                                                              Yükleme yarıda kaldı. Aynı dosyayı seçersen kaldığı yerden devam eder.{' '}
+                                                              <button type="button" className="font-bold text-[#b42318] hover:underline" onClick={() => discardPendingUpload(section.id, lesson)}>Vazgeç</button>
+                                                            </p>
+                                                          </div>
+                                                        )}
                                                         {!lesson.titleSaved && (
                                                           <span className="text-[12px] text-[#8a5a0b] font-semibold flex items-center gap-1"><AlertCircle className="w-3 h-3"/> Video yüklemek için önce dersin adını kaydet.</span>
                                                         )}
