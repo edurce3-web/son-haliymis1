@@ -1,172 +1,161 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { History, Download, Loader2, ShoppingBag, Search } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { API_BASE_URL } from '@/lib/api';
-import { formatPrice } from '@/lib/utils';
 import { toast } from 'sonner';
+import { API_BASE_URL } from '@/lib/api';
+import { cn, formatPrice } from '@/lib/utils';
+import { downloadInvoice } from '@/components/payment/billing';
 
 interface Purchase {
-    id: number;
-    course_id: number;
-    title: string;
-    image: string;
-    instructor: string;
-    date: string;
-    amount: number;
-    reference: string | null;
+    id: number; course_id: number; title: string; slug?: string; image: string; instructor: string;
+    date: string; amount: number; reference: string | null;
+}
+interface Invoice {
+    invoice_id: number; doc_no: string; merchant_oid: string; status: 'pending' | 'issued' | 'cancelled';
+    is_test: boolean; official_no: string | null; has_file: boolean; total: number;
+}
+interface Order { key: string; date: string; reference: string | null; items: Purchase[]; total: number; invoice?: Invoice }
+
+const dateText = (v: string) => new Date(v).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Belgenin öğrenciye söylenen durumu. */
+function invoiceState(i: Invoice) {
+    if (i.status === 'cancelled') return 'İptal edildi';
+    if (i.is_test) return 'Deneme ödemesi';
+    return i.official_no ? `Fatura no ${i.official_no}` : 'Faturan hazırlanıyor';
 }
 
+const button = 'h-10 px-4 inline-flex items-center text-[14px] font-bold whitespace-nowrap transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B7A43]/60';
+
 const PurchaseHistorySettings: React.FC = () => {
-    const [purchases, setPurchases] = useState<Purchase[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [purchases, setPurchases] = useState<Purchase[] | null>(null);
+    const [invoices, setInvoices] = useState<Invoice[]>([]);
+    const [failed, setFailed] = useState<string | null>(null);
     const [query, setQuery] = useState('');
+    const [busy, setBusy] = useState(0);
 
-    useEffect(() => {
-        const load = async () => {
-            try {
-                const token = localStorage.getItem('token');
-                const res = await fetch(`${API_BASE_URL}/account/purchases`, {
-                    headers: { Authorization: `Bearer ${token}` },
-                });
-                if (!res.ok) throw new Error('Geçmiş alınamadı');
-                const data = await res.json();
-                setPurchases(data.purchases || []);
-            } catch (e: any) {
-                toast.error('Satın alma geçmişi yüklenemedi', { description: e.message });
-            } finally {
-                setLoading(false);
-            }
-        };
-        load();
-    }, []);
+    const load = async () => {
+        setFailed(null);
+        const headers = { Authorization: `Bearer ${localStorage.getItem('token')}` };
+        try {
+            const [a, b] = await Promise.all([
+                fetch(`${API_BASE_URL}/account/purchases`, { headers }),
+                // Belgeler gelmese de satın alma listesi açılsın
+                fetch(`${API_BASE_URL}/account/invoices`, { headers }).catch(() => null),
+            ]);
+            if (!a.ok) throw new Error('Satın alma geçmişin getirilemedi');
+            setPurchases((await a.json()).purchases || []);
+            if (b?.ok) setInvoices((await b.json()).invoices || []);
+        } catch (e: any) {
+            setFailed(e.message);
+        }
+    };
+    useEffect(() => { load(); }, []);
 
-    const filtered = useMemo(() => {
-        const q = query.trim().toLowerCase();
-        if (!q) return purchases;
-        return purchases.filter(p =>
-            p.title?.toLowerCase().includes(q) || p.instructor?.toLowerCase().includes(q)
-        );
-    }, [purchases, query]);
+    // Aynı ödemede alınan kurslar tek satırda toplanır
+    const orders = useMemo<Order[]>(() => {
+        const byOid = new Map(invoices.map(i => [i.merchant_oid, i]));
+        const map = new Map<string, Order>();
+        for (const p of purchases || []) {
+            const key = p.reference || `tek-${p.id}`;
+            const order: Order = map.get(key) || { key, date: p.date, reference: p.reference, items: [], total: 0, invoice: p.reference ? byOid.get(p.reference) : undefined };
+            order.items.push(p);
+            order.total = Math.round((order.total + p.amount) * 100) / 100;
+            map.set(key, order);
+        }
+        return [...map.values()];
+    }, [purchases, invoices]);
 
-    const total = purchases.reduce((sum, p) => sum + p.amount, 0);
+    const shown = useMemo(() => {
+        const q = query.trim().toLocaleLowerCase('tr-TR');
+        if (!q) return orders;
+        return orders.filter(o => [o.reference, o.invoice?.doc_no, o.invoice?.official_no, ...o.items.flatMap(i => [i.title, i.instructor])]
+            .some(x => String(x || '').toLocaleLowerCase('tr-TR').includes(q)));
+    }, [orders, query]);
 
-    const exportCsv = () => {
-        const header = ['Tarih', 'Kurs', 'Eğitmen', 'Tutar', 'Referans'];
-        const rows = purchases.map(p => [
-            new Date(p.date).toLocaleDateString('tr-TR'),
-            `"${(p.title || '').replace(/"/g, '""')}"`,
-            `"${(p.instructor || '').replace(/"/g, '""')}"`,
-            p.amount,
-            p.reference || '',
-        ]);
-        const csv = [header, ...rows].map(r => r.join(';')).join('\n');
-        const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `satin-alma-gecmisi-${new Date().toISOString().slice(0, 10)}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
+    const paid = orders.reduce((s, o) => s + (o.invoice?.status === 'cancelled' ? 0 : o.invoice?.total ?? o.total), 0);
+
+    const download = async (i: Invoice) => {
+        setBusy(i.invoice_id);
+        try {
+            await downloadInvoice(i.invoice_id, i.has_file ? `edurce-fatura-${i.official_no}.pdf` : `edurce-satis-belgesi-${i.doc_no}.pdf`);
+        } catch (e: any) {
+            toast.error(e.message);
+        } finally {
+            setBusy(0);
+        }
     };
 
-    if (loading) {
+    if (failed) {
         return (
-            <div className="flex items-center justify-center py-32">
-                <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
+            <div className="bg-[#FFE9E4] px-5 py-4 flex flex-wrap items-center justify-between gap-3" role="alert">
+                <p className="text-[15px] font-semibold text-[#84190B]">{failed}</p>
+                <button type="button" onClick={load} className={cn(button, 'bg-white hover:bg-[#FFF5F2]')}>Tekrar dene</button>
             </div>
         );
     }
+    if (!purchases) {
+        return <div className="space-y-1.5" role="status" aria-label="Yükleniyor">{[0, 1, 2].map(i => <div key={i} className="h-[150px] bg-[#F5F6F8] motion-safe:animate-pulse" />)}</div>;
+    }
 
     return (
-        <div className="space-y-6 max-w-4xl">
-            <div className="flex flex-wrap items-end justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-                        <History className="w-6 h-6 text-slate-400" />
-                        Satın Alma Geçmişi
-                    </h1>
-                    {purchases.length > 0 && (
-                        <p className="text-slate-500 mt-1 text-sm">
-                            {purchases.length} kurs · toplam {formatPrice(total)}
-                        </p>
-                    )}
-                </div>
-                {purchases.length > 0 && (
-                    <Button variant="outline" onClick={exportCsv} className="h-10  gap-2">
-                        <Download className="w-4 h-4" /> CSV indir
-                    </Button>
-                )}
-            </div>
+        <div>
+            <h1 className="text-[26px] font-extrabold tracking-[-0.02em] text-[#111827]">Satın alma geçmişi</h1>
 
-            {purchases.length === 0 ? (
-                <div className="bg-[#F5F6F8]  py-16 text-center">
-                    <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3">
-                        <ShoppingBag className="w-5 h-5 text-slate-400" />
-                    </div>
-                    <p className="text-sm text-slate-500 mb-4">Henüz bir satın alma yapmadın.</p>
-                    <Link to="/courses">
-                        <Button className="h-10 px-5  bg-brand-700 hover:bg-brand-800">
-                            Kursları keşfet
-                        </Button>
-                    </Link>
+            {orders.length === 0 ? (
+                <div className="mt-6 bg-[#F5F6F8] px-6 py-14 text-center">
+                    <p className="text-[18px] font-extrabold text-[#111827]">Henüz kurs almadın</p>
+                    <p className="mt-2 text-[15px] text-[#4B5563]">Aldığın kurslar ve belgeleri burada durur.</p>
+                    <Link to="/courses" className="mt-6 h-12 px-7 inline-flex items-center bg-[#1B7A43] hover:bg-[#16613A] text-white text-[15px] font-bold transition-colors">Kurslara bak</Link>
                 </div>
             ) : (
                 <>
-                    <div className="relative max-w-xs">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <p className="mt-2 text-[15px] text-[#4B5563]">{orders.length} alışveriş, toplam <b className="text-[#111827]">{formatPrice(paid)}</b></p>
+                    {orders.length > 4 && (
                         <input
-                            value={query}
-                            onChange={e => setQuery(e.target.value)}
-                            placeholder="Kurs veya eğitmen ara"
-                            className="w-full h-9 pl-9 pr-3  text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 bg-[#F5F6F8]"
+                            type="search" value={query} onChange={e => setQuery(e.target.value)}
+                            placeholder="Kurs, eğitmen ya da belge no ara" aria-label="Alışverişlerinde ara"
+                            className="mt-5 w-full max-w-[420px] h-12 px-4 bg-[#F1F3F5] text-[15px] placeholder:text-[#6B7280] outline-none focus:bg-white focus:ring-2 focus:ring-[#1B7A43]/70"
                         />
-                    </div>
+                    )}
 
-                    <div className="bg-[#F5F6F8]  overflow-hidden">
-                        {filtered.map(p => (
-                            <div key={p.id} className="flex items-center gap-4 p-4">
-                                <Link to={`/course/${p.course_id}`} className="shrink-0">
-                                    <img
-                                        src={p.image}
-                                        alt={p.title}
-                                        loading="lazy"
-                                        onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/placeholder.svg'; }}
-                                        className="w-24 h-16  object-cover bg-slate-100"
-                                    />
-                                </Link>
-
-                                <div className="flex-1 min-w-0">
-                                    <Link
-                                        to={`/course/${p.course_id}`}
-                                        className="font-medium text-slate-900 hover:text-brand-700 line-clamp-1"
-                                    >
-                                        {p.title}
-                                    </Link>
-                                    <p className="text-xs text-slate-500 mt-0.5">{p.instructor}</p>
-                                    <p className="text-xs text-slate-400 mt-1">
-                                        {new Date(p.date).toLocaleDateString('tr-TR', {
-                                            day: 'numeric', month: 'long', year: 'numeric',
-                                        })}
-                                        {p.reference ? ` · ${p.reference}` : ''}
-                                    </p>
-                                </div>
-
-                                <div className="text-right shrink-0">
-                                    <p className="font-semibold text-slate-900 whitespace-nowrap">{formatPrice(p.amount)}</p>
-                                    <Link
-                                        to={`/learning`}
-                                        className="text-xs text-brand-700 hover:underline"
-                                    >
-                                        Kursa git
-                                    </Link>
-                                </div>
-                            </div>
+                    <div className="mt-6 space-y-1.5">
+                        {shown.map(o => (
+                            <article key={o.key} className="bg-[#F5F6F8]">
+                                <header className="px-5 sm:px-6 pt-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+                                    <div className="min-w-0">
+                                        <p className="text-[16px] font-extrabold text-[#111827]">{dateText(o.date)}</p>
+                                        <p className="mt-0.5 text-[14px] text-[#4B5563] break-all">
+                                            {o.invoice ? `${invoiceState(o.invoice)}, belge ${o.invoice.doc_no}` : o.reference ? `Sipariş ${o.reference}` : 'Ücretsiz kayıt'}
+                                        </p>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                                        <p className="text-[20px] font-extrabold text-[#111827] tabular-nums">{formatPrice(o.invoice?.total ?? o.total)}</p>
+                                        {o.invoice && (
+                                            <button type="button" disabled={busy === o.invoice.invoice_id} onClick={() => download(o.invoice!)} className={cn(button, 'bg-[#B2F0C8] text-[#0A2A1A] hover:bg-[#9AE8B6]')}>
+                                                {busy === o.invoice.invoice_id ? 'İndiriliyor' : o.invoice.has_file ? 'Faturayı indir' : 'Belgeyi indir'}
+                                            </button>
+                                        )}
+                                    </div>
+                                </header>
+                                <ul className="px-5 sm:px-6 py-5 space-y-4">
+                                    {o.items.map(p => (
+                                        <li key={p.id} className="flex items-center gap-4">
+                                            <img
+                                                src={p.image} alt="" loading="lazy"
+                                                onError={e => { (e.currentTarget as HTMLImageElement).src = '/placeholder.svg'; }}
+                                                className="w-[104px] h-[59px] object-cover bg-[#E5E7EB] shrink-0"
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <Link to={`/course/${p.slug || p.course_id}`} className="block text-[15px] font-bold text-[#111827] line-clamp-2 hover:underline underline-offset-4">{p.title}</Link>
+                                                <p className="text-[14px] text-[#4B5563] truncate">{p.instructor}{o.items.length > 1 ? `, ${formatPrice(p.amount)}` : ''}</p>
+                                            </div>
+                                            <Link to={`/learning/${p.course_id}`} className={cn(button, 'hidden sm:inline-flex bg-white text-[#111827] hover:bg-[#EEFBF3]')}>Kursa git</Link>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </article>
                         ))}
-
-                        {filtered.length === 0 && (
-                            <p className="py-10 text-center text-sm text-slate-400">Eşleşen kayıt yok.</p>
-                        )}
+                        {shown.length === 0 && <p className="bg-[#F5F6F8] px-6 py-10 text-center text-[15px] text-[#4B5563]">"{query}" bulunamadı.</p>}
                     </div>
                 </>
             )}

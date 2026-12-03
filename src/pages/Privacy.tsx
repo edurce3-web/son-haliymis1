@@ -50,6 +50,7 @@ const Privacy: React.FC = () => (
                                 <><strong>Hesap bilgileri:</strong> ad, soyad, e-posta adresi, parolanızın şifrelenmiş özeti.</>,
                                 <><strong>Profil bilgileri (isteğe bağlı):</strong> profil fotoğrafı, biyografi, web sitesi adresi.</>,
                                 <><strong>Eğitmen bilgileri:</strong> uzmanlık alanları, unvan ve ödeme için IBAN, ad-soyad, iletişim bilgisi.</>,
+                                <><strong>Fatura bilgileri:</strong> ad soyad ya da şirket unvanı, adres, vergi numarası; T.C. kimlik numarası yalnız siz girerseniz.</>,
                                 <><strong>İletişim mesajları:</strong> iletişim formundan gönderdiğiniz ad, e-posta, telefon ve mesaj içeriği.</>,
                                 <><strong>İçerik:</strong> yazdığınız değerlendirmeler, sorular, cevaplar ve mesajlar.</>,
                             ]}
@@ -91,6 +92,7 @@ const Privacy: React.FC = () => (
                                 ['Hesap bilgileri', 'Hesabı oluşturmak, girişi sağlamak, kimliği doğrulamak', 'Sözleşmenin kurulması ve ifası'],
                                 ['Öğrenme verisi', 'İlerlemeyi kaydetmek, kaldığınız yerden devam ettirmek, sertifika üretmek', 'Sözleşmenin ifası'],
                                 ['İşlem verisi', 'Satın almayı gerçekleştirmek, fatura ve muhasebe yükümlülüğü', 'Kanuni yükümlülük'],
+                                ['Fatura bilgileri', 'Satış belgesi ve fatura düzenlemek', 'Kanuni yükümlülük'],
                                 ['İletişim mesajları', 'Talebinizi yanıtlamak', 'Meşru menfaat'],
                                 ['Teknik veri', 'Güvenlik, kötüye kullanımı önleme, hataları gidermek', 'Meşru menfaat'],
                                 ['E-posta adresi', 'Doğrulama, satın alma onayı, mesaj ve duyuru bildirimi', 'Sözleşmenin ifası / açık rıza'],
@@ -124,7 +126,8 @@ const Privacy: React.FC = () => (
                                 ['Depolama sağlayıcısı', 'Video, görsel ve dosyaların saklanması', 'Yüklediğiniz dosyalar'],
                                 ['İçerik dağıtım ağı', 'Video yayını', 'Video dosyaları, IP adresi'],
                                 ['E-posta sağlayıcısı', 'Bildirim ve doğrulama e-postaları', 'Ad, e-posta adresi'],
-                                ['Ödeme kuruluşu', 'Tahsilat ve iade', 'Ad, e-posta, tutar (kart bilgisi bize gelmez)'],
+                                ['Ödeme kuruluşu', 'Tahsilat ve iade', 'Ad, e-posta, adres, tutar (kart bilgisi bize gelmez)'],
+                                ['Gelir İdaresi ve fatura hizmeti sağlayıcısı', 'Fatura düzenlemek', 'Fatura bilgileri, satın alınan kurs, tutar'],
                             ]}
                         />
                         <P>

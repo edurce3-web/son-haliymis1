@@ -52,6 +52,8 @@ const InstructorPayoutSettings: React.FC = () => {
     const [balance, setBalance] = useState(0);
     const [totalPaid, setTotalPaid] = useState(0);
     const [nextPayoutDate, setNextPayoutDate] = useState<string | null>(null);
+    // Panelde doldurulduysa: eğitmenin fatura keseceği şirket
+    const [company, setCompany] = useState<Record<string, string> | null>(null);
 
     useEffect(() => {
         const load = async () => {
@@ -63,6 +65,11 @@ const InstructorPayoutSettings: React.FC = () => {
                     fetch(`${API_BASE_URL}/instructor/finance/payout-account`, { headers }),
                     fetch(`${API_BASE_URL}/instructor/finance/payouts`, { headers }),
                 ]);
+
+                fetch(`${API_BASE_URL}/instructor/finance/invoice-info`, { headers })
+                    .then(r => r.ok ? r.json() : null)
+                    .then(d => setCompany(d?.info || null))
+                    .catch(() => { /* bu bilgi olmadan da sayfa çalışır */ });
 
                 if (accRes.ok) {
                     const data = await accRes.json();
@@ -204,6 +211,26 @@ const InstructorPayoutSettings: React.FC = () => {
                     </div>
                 </form>
             </Panel>
+
+            {company && (
+                <Panel as="section" className="mb-6">
+                    <PanelHead title="Edurce'ye keseceğin fatura" sub="Öğrencinin faturasını Edurce keser. Senin faturan yalnız kendi payın için." />
+                    <div className="px-5 sm:px-6 pb-6">
+                        <p className="text-[14.5px] leading-relaxed text-[#1d3a37] whitespace-pre-line max-w-[70ch]">{company.note}</p>
+                        <dl className="mt-4 bg-white px-5 py-4 grid grid-cols-1 sm:grid-cols-[150px_minmax(0,1fr)] gap-x-5 gap-y-2 text-[14.5px]">
+                            {[
+                                ['Unvan', company.title], ['Vergi dairesi', company.tax_office], ['Vergi no', company.tax_no], ['MERSİS no', company.mersis],
+                                ['Adres', [company.address, [company.district, company.city].filter(Boolean).join(' / ')].filter(Boolean).join(', ')], ['E-posta', company.email],
+                            ].filter(([, v]) => v).map(([k, v]) => (
+                                <React.Fragment key={k}>
+                                    <dt className="text-[#4a6360]">{k}</dt>
+                                    <dd className="font-bold text-[#00201d] break-words select-all">{v}</dd>
+                                </React.Fragment>
+                            ))}
+                        </dl>
+                    </div>
+                </Panel>
+            )}
 
             <Panel as="section" className="overflow-hidden">
                 <PanelHead title="Gelen ödemeler" />

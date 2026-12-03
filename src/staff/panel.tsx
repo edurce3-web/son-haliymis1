@@ -107,6 +107,32 @@ export function useDebounced<T>(value: T, ms = 350): T {
     return v;
 }
 
+// ── Dosya ───────────────────────────────────────────────────────────────────
+
+/** Dosyayı yeni sekmede açar. Sekme tıklama anında açılır ki tarayıcı engellemesin. */
+export async function openFile(load: () => Promise<Blob>) {
+    const tab = window.open('', '_blank');
+    try {
+        const url = URL.createObjectURL(await load());
+        if (tab) tab.location.href = url;
+        else window.location.href = url;
+        setTimeout(() => URL.revokeObjectURL(url), 120000);
+    } catch (e) {
+        tab?.close();
+        throw e;
+    }
+}
+
+/** Dosyayı indirir. */
+export async function saveFile(load: () => Promise<Blob>, name: string) {
+    const url = URL.createObjectURL(await load());
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 // ── Biçimlendirme ───────────────────────────────────────────────────────────
 
 export const money = (v: unknown) => {
@@ -151,6 +177,12 @@ export const dateOnly = (v?: string | null) => v ? new Date(v).toLocaleDateStrin
     day: 'numeric', month: 'short', year: 'numeric',
 }) : '';
 
+/** 2026-12 -> Aralık 2026 */
+export const monthText = (month: string) => {
+    const [y, m] = month.split('-').map(Number);
+    return new Date(y, m - 1, 1).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+};
+
 /** az önce · 12 dk önce · dün · 5 gün önce · 3 Ara 2026 */
 export const ago = (v?: string | null) => {
     if (!v) return '';
@@ -162,6 +194,16 @@ export const ago = (v?: string | null) => {
     const d = Math.floor(h / 24);
     if (d === 1) return 'dün';
     return d < 30 ? `${d} gün önce` : dateOnly(v);
+};
+
+/** 820 MB · 12,4 GB · 1,2 TB */
+export const bytesText = (bytes: unknown) => {
+    const n = Number(bytes || 0);
+    const [div, unit, digits] = n >= 1024 ** 4 ? [1024 ** 4, 'TB', 2] as const
+        : n >= 1024 ** 3 ? [1024 ** 3, 'GB', 1] as const
+            : n >= 1024 ** 2 ? [1024 ** 2, 'MB', n >= 100 * 1024 ** 2 ? 0 : 1] as const
+                : [1024, 'KB', 0] as const;
+    return `${(n / div).toLocaleString('tr-TR', { maximumFractionDigits: digits })} ${unit}`;
 };
 
 export const gigabytes = (bytes: unknown) =>
@@ -202,6 +244,18 @@ export const PAYMENT_STATE: Record<string, { label: string; tone: string; means:
     abandoned: { label: 'Yarım kaldı', tone: 'neutral', means: 'Ödeme ekranı açıldı ama bir günden uzun süredir ödenmedi.' },
     failed: { label: 'Başarısız', tone: 'danger', means: 'Banka ya da PayTR ödemeyi reddetti.' },
 };
+
+/** Satış belgesinin durumu. Deneme, durumdan önce gelir. */
+export const INVOICE_STATE: Record<string, { label: string; tone: string; means: string }> = {
+    pending: { label: 'Kesilecek', tone: 'warn', means: 'Satış belgesi alıcıya gitti. Yasal faturası henüz kesilmedi.' },
+    overdue: { label: 'Süresi geçti', tone: 'danger', means: 'Satıştan sonra 7 gün geçti, yasal fatura hâlâ kesilmedi.' },
+    issued: { label: 'Kesildi', tone: 'ok', means: 'Yasal faturası kesildi ve kayda eklendi.' },
+    cancelled: { label: 'İptal', tone: 'neutral', means: 'İptal edilen satışlar.' },
+    test: { label: 'Deneme', tone: 'neutral', means: 'PayTR deneme modunda yapılan ödemeler. Fatura kesilmez.' },
+};
+
+export const invoiceStateOf = (i: { status: string; is_test?: boolean; overdue?: boolean }) =>
+    i.status === 'cancelled' ? 'cancelled' : i.is_test ? 'test' : i.overdue ? 'overdue' : i.status;
 
 export const ACCOUNT: Record<string, { label: string; tone: string }> = {
     active: { label: 'Açık', tone: 'ok' },

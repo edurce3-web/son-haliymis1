@@ -8,7 +8,7 @@ import {
 } from '../ui';
 import { SplitBar } from '../charts';
 import { lessonParts, lessonSentence } from './Courses';
-import { KindTag, PaymentItems, ProgressList, RestoreBox, RevokeBox, WatchSummary } from './shared';
+import { InvoiceLink, KindTag, PaymentItems, ProgressList, RestoreBox, RevokeBox, WatchSummary } from './shared';
 
 const REASONS = [
     { value: 'spam', label: 'İstenmeyen mesaj' }, { value: 'fraud', label: 'Dolandırıcılık' }, { value: 'copyright', label: 'Telif ihlali' },
@@ -235,6 +235,7 @@ const PaymentsTab: React.FC<{ items: any[]; userId: number; name: string; onChan
                             </div>
                             <p className="mt-1.5 mb-2.5 text-[14px] text-[#5B6570]">{PAYMENT_STATE[p.state].means}</p>
                             <PaymentItems p={p} onRestore={item => setRestore({ p, item })} />
+                            {p.invoice && <div className="mt-2.5"><InvoiceLink p={p} /></div>}
                         </div>
                         <p className="text-[20px] font-extrabold tabular-nums sm:text-right">{money(p.amount)}</p>
                     </div>

@@ -4,8 +4,6 @@ import { useQuery } from '@tanstack/react-query';
 import { cartAPI, coursesAPI, API_BASE_URL } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Lock,
   CheckCircle2,
@@ -21,14 +19,14 @@ import {
   Sparkles,
   Clock,
   Gift,
-  CreditCard,
-  Globe
+  CreditCard
 } from 'lucide-react';
 import axios from 'axios';
-import { countries } from '@/data/countries';
 import { formatPrice } from '@/lib/utils';
-import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
+import { useAuth } from '@/contexts/AuthContext';
+import BillingForm from '@/components/payment/BillingForm';
+import { Billing, BillingErrors, billingName, billingPlace, checkBilling, emptyBilling, loadBilling } from '@/components/payment/billing';
 
 export const Checkout: React.FC = () => {
   const navigate = useNavigate();
@@ -43,9 +41,40 @@ export const Checkout: React.FC = () => {
 
   const [paymentStatus, setPaymentStatus] = useState<'pending' | 'success' | 'fail' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [country, setCountry] = useState('Türkiye');
   const [isProcessing, setIsProcessing] = useState(false);
   const [iframeUrl, setIframeUrl] = useState<string | null>(null);
+
+  // Fatura bilgisi: kayıtlıysa özet görünür, değilse form açılır
+  const { user } = useAuth();
+  const [billing, setBilling] = useState<Billing | null>(null);
+  const [billingErrors, setBillingErrors] = useState<BillingErrors>({});
+  const [editBilling, setEditBilling] = useState(false);
+  const isBuying = !searchParams.get('status');
+
+  useEffect(() => {
+    if (!isBuying) return;
+    let live = true;
+    loadBilling()
+      .then(d => { if (live) { setBilling(d.saved || d.blank); setEditBilling(!d.saved); } })
+      // Bilgi getirilemezse boş form yine doldurulabilir
+      .catch(() => { if (live) { setBilling(emptyBilling([user?.first_name, user?.last_name].filter(Boolean).join(' '))); setEditBilling(true); } });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isBuying]);
+
+  /** Eksik alan varsa formu açıp ilk eksik alana götürür. */
+  const billingOk = (found: BillingErrors) => {
+    const first = Object.keys(found)[0];
+    if (!first) return true;
+    setBillingErrors(found);
+    setEditBilling(true);
+    setTimeout(() => {
+      const el = document.getElementById(`fatura-${first}`);
+      el?.focus({ preventScroll: true });
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 60);
+    return false;
+  };
 
   // Coupon state
   const [couponCode, setCouponCode] = useState(couponFromUrl || '');
@@ -163,8 +192,13 @@ export const Checkout: React.FC = () => {
   }, [searchParams]);
 
   const handlePayment = async () => {
-    setIsProcessing(true);
     setErrorMsg(null);
+    if (!billing) return;
+    if (!billingOk(checkBilling(billing))) {
+      setErrorMsg('Fatura bilgisinde eksik var.');
+      return;
+    }
+    setIsProcessing(true);
 
     try {
       const token = localStorage.getItem('token');
@@ -175,7 +209,8 @@ export const Checkout: React.FC = () => {
       }
 
       const payload: any = {
-        address: { country, city: 'Online', address: 'Digital Enrollment' },
+        billing,
+        address: { country: billing.country, city: billing.city, address: billingPlace(billing) },
         courseId: isBundle ? undefined : courseId,
         bundleId: isBundle ? Number(bundleId) : undefined,
       };
@@ -198,6 +233,8 @@ export const Checkout: React.FC = () => {
       }
     } catch (error: any) {
       console.error('Payment init error:', error);
+      const data = error.response?.data;
+      if (data?.code === 'BILLING_INVALID' && data.field) billingOk({ [data.field]: data.message });
       setErrorMsg(error.response?.data?.message || 'Bağlantı hatası. Lütfen tekrar deneyin.');
       setIsProcessing(false);
     }
@@ -249,6 +286,7 @@ export const Checkout: React.FC = () => {
           <h1 className="text-3xl font-bold text-slate-900 mb-3">Ödeme Başarılı!</h1>
           <p className="text-slate-500 mb-10 text-base leading-relaxed">
             İşleminiz onaylandı ve kurslarınız hesabınıza tanımlandı.
+            Satış belgeniz e-postanıza gelir; <Link to="/home/settings/history" className="font-semibold text-slate-700 underline underline-offset-4">satın alma geçmişinden</Link> de indirebilirsiniz.
           </p>
           <div className="space-y-3">
             <Button
@@ -394,23 +432,35 @@ export const Checkout: React.FC = () => {
               </div>
             </section>
 
-            {/* Fatura ülkesi */}
-            <section className="bg-[#F5F6F8]  p-6">
-              <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2 mb-4">
-                <Globe className="w-4 h-4 text-slate-400" />
-                Fatura bilgisi
-              </h2>
-              <div className="max-w-xs">
-                <Label className="text-xs text-slate-500 mb-1.5 block">Ülke</Label>
-                <Select value={country} onValueChange={setCountry}>
-                  <SelectTrigger className="h-11 ">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="">
-                    {countries.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+            {/* Fatura bilgisi */}
+            <section className="bg-[#F5F6F8] p-5 sm:p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <h2 className="text-[17px] font-extrabold text-[#111827]">Fatura bilgisi</h2>
+                  {editBilling && <p className="mt-1 text-[14px] text-[#4B5563]">Belgende ve faturanda bu bilgiler yazar.</p>}
+                </div>
+                {billing && !editBilling && !iframeUrl && (
+                  <button
+                    type="button" onClick={() => setEditBilling(true)}
+                    className="h-10 px-4 bg-white hover:bg-[#EEFBF3] text-[14px] font-bold text-[#111827] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B7A43]/60"
+                  >
+                    Değiştir
+                  </button>
+                )}
               </div>
+              {!billing && <div className="mt-4 h-24 bg-white/70 motion-safe:animate-pulse" role="status" aria-label="Yükleniyor" />}
+              {billing && !editBilling && (
+                <div className="mt-2 text-[15px] leading-relaxed">
+                  <p className="font-bold text-[#111827]">{billingName(billing)}</p>
+                  <p className="text-[#4B5563]">{billingPlace(billing)}</p>
+                  {billing.type === 'company' && <p className="text-[#4B5563]">{billing.tax_office}, vergi no {billing.tax_no}</p>}
+                </div>
+              )}
+              {billing && editBilling && (
+                <div className="mt-5">
+                  <BillingForm value={billing} onChange={b => { setBilling(b); setBillingErrors({}); }} errors={billingErrors} />
+                </div>
+              )}
             </section>
 
             {/* Ödeme ekranı — iframe açıldığında burada gösterilir */}
@@ -481,7 +531,7 @@ export const Checkout: React.FC = () => {
               <Button
                 className="w-full h-12 mt-5  bg-brand-600 hover:bg-brand-700 text-white font-semibold disabled:bg-slate-200 disabled:text-slate-400"
                 onClick={handlePayment}
-                disabled={isLoading || isProcessing || items.length === 0}
+                disabled={isLoading || isProcessing || items.length === 0 || !billing}
               >
                 {isProcessing ? (
                   <>

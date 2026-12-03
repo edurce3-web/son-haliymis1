@@ -4,7 +4,8 @@ import { staffApi, PERMISSIONS as P } from '../staffApi';
 import { ago, dateTime, money, number, useDebounced, useFilters, useLoad, usePanel, PAYMENT_STATE } from '../panel';
 import { Block, Body, Button, CountTiles, Cover, Empty, ErrorBox, Figures, Loading, Notice, PageHead, Pager, Person, Rows, SearchBox, Tag } from '../ui';
 import { ColumnChart } from '../charts';
-import { PaymentItems, RestoreBox } from './shared';
+import { InvoiceLink, PaymentItems, RestoreBox } from './shared';
+import { TestSaleRow, TestSalesBox } from './TestSales';
 
 const Payments: React.FC = () => {
     const { can, refreshCounts } = usePanel();
@@ -17,7 +18,8 @@ const Payments: React.FC = () => {
         () => staffApi.payments({ state: f.state, q: f.q, page: f.page, limit: 30 }), [f.state, f.q, f.page],
     );
     const [restore, setRestore] = useState<{ key: string; userId: number; courseId: number; who: string; course: string } | null>(null);
-    const done = () => { setRestore(null); reload(); refreshCounts(); };
+    const [removing, setRemoving] = useState(0);
+    const done = () => { setRestore(null); setRemoving(0); reload(); refreshCounts(); };
 
     if (error && !data) return <><PageHead title="Satışlar" /><Body><ErrorBox message={error} onRetry={reload} /></Body></>;
     if (!data) return <><PageHead title="Satışlar" /><Body><Loading rows={6} /></Body></>;
@@ -26,7 +28,10 @@ const Payments: React.FC = () => {
 
     return (
         <>
-            <PageHead title="Satışlar" desc="Kim, hangi kursu, ne zaman, kaça aldı. Yalnız PayTR'nin onayladığı ödemeler satış sayılır.">
+            <PageHead
+                title="Satışlar" desc="Kim, hangi kursu, ne zaman, kaça aldı. Yalnız PayTR'nin onayladığı ödemeler satış sayılır."
+                actions={can(P.SALES_PURGE) ? <Button variant="white" onClick={() => document.getElementById('deneme-sil')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Deneme satışlarını sil</Button> : undefined}
+            >
                 <Figures className="text-[#0A2A1A]" items={[
                     { label: 'bugün', value: money(summary.today.amount), sub: `${summary.today.n} kurs` },
                     { label: 'bu ay', value: money(summary.month.amount), sub: `${summary.month.n} kurs` },
@@ -108,13 +113,18 @@ const Payments: React.FC = () => {
                                             <div className="min-w-0">
                                                 <PaymentItems p={p} onRestore={can(P.ACCESS_MANAGE) ? item => setRestore({ key, userId: p.user_id, courseId: item.course_id, who: p.name || p.email, course: item.title }) : undefined} />
                                                 <p className="mt-2 text-[13.5px] text-[#5B6570] break-all">{dateTime(p.created_at)}, sipariş {p.merchant_oid}</p>
+                                                {p.invoice && <div className="mt-2"><InvoiceLink p={p} /></div>}
                                             </div>
                                             <div className="lg:text-right">
                                                 <p className="text-[20px] font-extrabold tabular-nums">{money(p.amount)}</p>
                                                 <div className="mt-1"><Tag tone={PAYMENT_STATE[p.state].tone} title={PAYMENT_STATE[p.state].means}>{PAYMENT_STATE[p.state].label}</Tag></div>
                                                 <p className="mt-1 text-[13.5px] text-[#5B6570]">{ago(p.created_at)}</p>
+                                                {p.deletable && can(P.SALES_PURGE) && removing !== p.id && (
+                                                    <div className="mt-2 flex lg:justify-end"><Button size="sm" variant="danger" onClick={() => setRemoving(p.id)} title="Test modunda yapılmış ödeme">Denemeyi sil</Button></div>
+                                                )}
                                             </div>
                                         </div>
+                                        {removing === p.id && <TestSaleRow p={p} onCancel={() => setRemoving(0)} onDone={done} />}
                                         {p.state === 'unverified' && <p className="mt-3 text-[14px] font-semibold text-[#84190B]">{PAYMENT_STATE.unverified.means}</p>}
                                         {restore?.key === key && <RestoreBox userId={restore.userId} courseId={restore.courseId} who={restore.who} course={restore.course} onCancel={() => setRestore(null)} onDone={done} />}
                                     </div>
@@ -124,6 +134,8 @@ const Payments: React.FC = () => {
                         <Pager page={data.page} total={data.total} limit={data.limit} onPage={p => setF({ page: String(p) })} />
                     </div>
                 )}
+
+                {can(P.SALES_PURGE) && <div id="deneme-sil" className="pt-4 scroll-mt-24"><TestSalesBox onDone={done} /></div>}
             </Body>
         </>
     );

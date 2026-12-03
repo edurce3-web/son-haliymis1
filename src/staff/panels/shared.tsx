@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import { staffApi, PERMISSIONS as P } from '../staffApi';
-import { ago, dateTime, duration, money, useDebounced, useLoad, usePanel, KIND } from '../panel';
+import { ago, dateTime, duration, money, useDebounced, useLoad, usePanel, INVOICE_STATE, KIND } from '../panel';
 import { Button, ErrorBox, Field, Loading, Meter, ReasonBox, Tag, inputClass } from '../ui';
 
 /** "Satın aldı · 899 ₺" gibi: öğrenci kursa nasıl girdi? */
@@ -200,6 +200,18 @@ export const PaymentItems: React.FC<{ p: any; onRestore?: (item: any) => void }>
         ))}
     </ul>
 );
+
+/** Ödemenin belgesi: numarası ve durumu, tıklayınca belge sayfası açılır. */
+export const InvoiceLink: React.FC<{ p: any }> = ({ p }) => {
+    if (!p.invoice) return null;
+    const state = p.invoice.status === 'cancelled' ? 'cancelled' : p.is_test ? 'test' : p.invoice.status;
+    return (
+        <a href={`#/faturalar/${p.invoice.invoice_id}`} className="inline-flex flex-wrap items-center gap-2 text-[14px] font-bold text-[#16613A] hover:underline underline-offset-4">
+            {p.invoice.official_no ? `Fatura ${p.invoice.official_no}` : `Belge ${p.invoice.doc_no}`}
+            {state !== 'issued' && <Tag tone={INVOICE_STATE[state].tone}>{INVOICE_STATE[state].label}</Tag>}
+        </a>
+    );
+};
 
 export { Loading, dateTime };
 

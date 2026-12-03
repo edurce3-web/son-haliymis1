@@ -2,7 +2,7 @@ import React from 'react';
 import { cn } from '@/lib/utils';
 import { staffApi, PERMISSIONS as P } from '../staffApi';
 import { ago, duration, go, money, number, usePanel, useLoad, COURSE_STATE } from '../panel';
-import { Avatar, Block, Body, Cover, ErrorBox, Figures, Loading, Meter, Tag, TextLink, TONE } from '../ui';
+import { Avatar, Block, Body, Cover, ErrorBox, Figures, LinkButton, Loading, Meter, Notice, Tag, TextLink, TONE } from '../ui';
 import { ColumnChart, SplitBar } from '../charts';
 
 /** Bekleyen işler: sayı, ne olduğu ve tıklayınca açılan yer. */
@@ -11,6 +11,7 @@ const TODO: Array<{ key: string; one: string; to: string }> = [
     { key: 'failedVideos', one: 'dersin videosu hata verdi', to: 'kurslar?state=problem' },
     { key: 'unverifiedPayments', one: 'ödemenin PayTR onayı yok', to: 'satislar?state=unverified' },
     { key: 'missingAccess', one: 'kişi ödedi ama kursu açılmadı', to: 'satislar' },
+    { key: 'dueInvoices', one: 'satışın yasal faturası kesilecek', to: 'faturalar?state=pending' },
     { key: 'pendingApplications', one: 'kişi eğitmen olmak istiyor', to: 'basvurular' },
     { key: 'openReports', one: 'şikâyet cevap bekliyor', to: 'sikayetler' },
     { key: 'openAppeals', one: 'itiraz cevap bekliyor', to: 'itirazlar' },
@@ -70,6 +71,15 @@ const StaffDashboard: React.FC = () => {
             </section>
 
             <Body>
+                {data.egressPercent >= 80 && (
+                    <Notice
+                        tone={data.egressPercent >= 100 ? 'danger' : 'warn'}
+                        title={data.egressPercent >= 100 ? `iDrive çıkış hakkı doldu (%${data.egressPercent})` : `iDrive çıkış hakkının %${data.egressPercent} kadarı doldu`}
+                        action={<LinkButton href="#/depolama" variant="white">Depolamayı aç</LinkButton>}
+                    >
+                        {data.egressPercent >= 100 ? 'Bundan sonra inen her GB ücretli.' : 'Hak dolarsa sonrası için GB başına ücret ödenir.'}
+                    </Notice>
+                )}
                 {data.sales && (
                     <Block title="Son 30 günün satışı" hint="PayTR'nin onayladığı ödemeler. Hediye ve ücretsiz kayıtlar sayılmaz.">
                         <ColumnChart

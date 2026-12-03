@@ -8,7 +8,7 @@ const SETTINGS_TABS = [
     { id: 'profile', label: 'Profil', icon: User, path: '/home/settings/profile' },
     { id: 'security', label: 'Güvenlik', icon: Shield, path: '/home/settings/security' },
     { id: 'notifications', label: 'Bildirimler', icon: Bell, path: '/home/settings/notifications' },
-    { id: 'payment', label: 'Ödeme', icon: CreditCard, path: '/home/settings/payment' },
+    { id: 'payment', label: 'Fatura bilgileri', icon: CreditCard, path: '/home/settings/payment' },
     { id: 'history', label: 'Satın alma geçmişi', icon: History, path: '/home/settings/history' },
     { id: 'close', label: 'Hesabı kapat', icon: XOctagon, path: '/home/settings/close', danger: true },
 ];

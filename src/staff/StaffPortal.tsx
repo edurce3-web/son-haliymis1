@@ -12,6 +12,10 @@ import PersonDetail from './panels/PersonDetail';
 import Payments from './panels/Payments';
 import Watching from './panels/Watching';
 import Videos from './panels/Videos';
+import Invoices from './panels/Invoices';
+import InvoiceDetail from './panels/InvoiceDetail';
+import CompanyInfo from './panels/CompanyInfo';
+import Storage from './panels/Storage';
 import ApplicationQueue from './panels/ApplicationQueue';
 import ReportQueue from './panels/ReportQueue';
 import AppealQueue from './panels/AppealQueue';
@@ -84,6 +88,11 @@ const SECTIONS: Section[] = [
         badge: t => (t.unverifiedPayments || 0) + (t.missingAccess || 0), render: () => <Payments />,
     },
     {
+        key: 'faturalar', label: 'Faturalar', group: 'Satış', permission: P.FINANCE_VIEW, own: true,
+        badge: t => t.dueInvoices,
+        render: parts => parts[0] === 'sirket' ? <CompanyInfo /> : Number(parts[0]) ? <InvoiceDetail key={parts[0]} id={Number(parts[0])} /> : <Invoices />,
+    },
+    {
         key: 'paketler', label: 'Kurs paketleri', group: 'Satış', permission: P.FINANCE_VIEW,
         desc: 'Birkaç kursu tek fiyata satarsın. Öğrencinin zaten aldığı kurs paketten düşer ve fiyat iner.',
         render: () => <Bundles />,
@@ -113,6 +122,7 @@ const SECTIONS: Section[] = [
         desc: 'Bütün kullanıcılara ya da bir gruba site bildirimi gönderirsin.', render: () => <Announcements />,
     },
 
+    { key: 'depolama', label: 'Depolama ve trafik', group: 'Yönetim', permission: P.SYSTEM_VIEW, own: true, render: () => <Storage /> },
     {
         key: 'ekip', label: 'Ekip', group: 'Yönetim', permission: P.STAFF_MANAGE,
         desc: 'Panele kimlerin gireceğini ve neleri yapabileceğini buradan belirlersin.', render: () => <StaffTeam />,

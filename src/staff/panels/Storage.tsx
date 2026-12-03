@@ -1,0 +1,194 @@
+import React, { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { staffApi, PERMISSIONS as P } from '../staffApi';
+import { ago, bytesText, dateOnly, gigabytes, number, useLoad, usePanel } from '../panel';
+import { Block, Body, Button, ErrorBox, Field, Figures, Loading, Meter, Notice, PageHead, Rows, Tag, inputClass } from '../ui';
+import { ColumnChart } from '../charts';
+
+/** Depoların günlük dildeki adı. */
+const BUCKET: Record<string, { label: string; what: string }> = {
+    dagitim_video: { label: 'Ders videoları', what: 'Öğrencinin izlediği kopyalar' },
+    ham_video: { label: 'Ham videolar', what: 'Eğitmenin yüklediği asıl dosyalar' },
+    giris_video: { label: 'Tanıtım videoları', what: 'Kurs sayfasındaki tanıtımlar' },
+    kurs_kapak: { label: 'Kurs kapakları', what: 'Kapak resimleri' },
+    profil_foto: { label: 'Profil fotoğrafları', what: 'Üyelerin fotoğrafları' },
+    kurs_kaynak: { label: 'Ders dosyaları', what: 'Derslere eklenen dosyalar' },
+    kitaplar: { label: 'Kitaplar', what: 'Kitap dosyaları' },
+    kitap_kapak: { label: 'Kitap kapakları', what: 'Kapak resimleri' },
+    kurs_sertifika: { label: 'Sertifikalar', what: 'Öğrencilerin sertifikaları' },
+    liste: { label: 'Dosya listeleri', what: 'Ölçüm yapılırken okunan listeler' },
+};
+
+const usd = (v: number) => `${v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
+const localDay = (day: string) => { const [y, m, d] = day.split('-').map(Number); return dateOnly(new Date(y, m - 1, d).toISOString()); };
+
+const Rules: React.FC<{ rules: any; onSaved: () => void }> = ({ rules, onSaved }) => {
+    const [form, setForm] = useState({ free_ratio: String(rules.free_ratio).replace('.', ','), price_per_gb: String(rules.price_per_gb).replace('.', ','), cycle_day: String(rules.cycle_day) });
+    const [busy, setBusy] = useState(false);
+    const set = (k: keyof typeof form, v: string) => setForm(f => ({ ...f, [k]: v }));
+    const save = async () => {
+        setBusy(true);
+        try {
+            await staffApi.saveStorageRules({ ...form, cycle_day: Number(form.cycle_day) });
+            toast.success('Kaydedildi');
+            onSaved();
+        } catch (e: any) { toast.error(e.message); } finally { setBusy(false); }
+    };
+    return (
+        <div className="max-w-[820px]">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Field label="Ücretsiz çıkış, duran verinin kaç katı?"><input value={form.free_ratio} onChange={e => set('free_ratio', e.target.value)} inputMode="decimal" className={inputClass} /></Field>
+                <Field label="Aşınca GB ücreti ($)"><input value={form.price_per_gb} onChange={e => set('price_per_gb', e.target.value)} inputMode="decimal" className={inputClass} /></Field>
+                <Field label="Dönem ayın kaçında başlıyor?"><input value={form.cycle_day} onChange={e => set('cycle_day', e.target.value)} inputMode="numeric" className={inputClass} /></Field>
+            </div>
+            <div className="mt-4"><Button variant="primary" disabled={busy} onClick={save}>{busy ? 'Kaydediliyor' : 'Kaydet'}</Button></div>
+        </div>
+    );
+};
+
+const Storage: React.FC = () => {
+    const { can } = usePanel();
+    const { data, error, reload } = useLoad(() => staffApi.storage(), []);
+    const [measuring, setMeasuring] = useState(false);
+
+    // Sayaç yarım dakikada bir yazılıyor; sayfa açıkken sayılar da ilerlesin
+    useEffect(() => {
+        const t = setInterval(reload, 60000);
+        return () => clearInterval(t);
+    }, [reload]);
+
+    const measure = async () => {
+        setMeasuring(true);
+        try {
+            const r = await staffApi.measureStorage();
+            if (!r.done) toast.info('Çok dosya var, ölçüm sürüyor. Birkaç dakika sonra yenile.');
+            else if (r.failed?.length) toast.warning(`${r.failed.length} depo okunamadı, kalanı ölçüldü`);
+            else toast.success('Ölçüldü');
+            reload();
+        } catch (e: any) { toast.error(e.message); } finally { setMeasuring(false); }
+    };
+
+    const head = (children?: React.ReactNode) => (
+        <PageHead
+            title="Depolama ve trafik"
+            desc="iDrive'da ne kadar dosya duruyor, iDrive'dan ne kadar veri çıkıyor."
+            actions={<Button variant="white" disabled={measuring || !data} onClick={measure}>{measuring ? 'Ölçülüyor' : 'Şimdi ölç'}</Button>}
+        >
+            {children}
+        </PageHead>
+    );
+    if (error && !data) return <>{head()}<Body><ErrorBox message={error} onRetry={reload} /></Body></>;
+    if (!data) return <>{head()}<Body><Loading rows={5} /></Body></>;
+
+    const e = data.egress;
+    const measured = Boolean(data.measuredAt);
+    const level = e.percent == null ? 'ok' : e.percent >= 100 ? 'danger' : e.percent >= 80 ? 'warn' : 'ok';
+    const versioned = data.buckets.filter((x: any) => x.versioned);
+    const lowDisk = data.disk && data.disk.free < 8 * 1024 ** 3;
+
+    return (
+        <>
+            {head(
+                <Figures className="text-[#0A2A1A]" items={[
+                    { label: 'iDrive’da duran', value: measured ? bytesText(data.stored) : 'Ölçülmedi', sub: measured ? `${number(data.objects)} dosya` : 'Şimdi ölç’e bas' },
+                    { label: 'bu dönem çıkan', value: bytesText(e.used), sub: `bugün ${bytesText(e.today)}` },
+                    measured && { label: 'ücretsiz çıkış hakkı', value: bytesText(e.free), sub: `duran verinin ${data.rules.free_ratio.toLocaleString('tr-TR')} katı` },
+                    measured && (e.over > 0
+                        ? { label: 'hak aşıldı', value: bytesText(e.over), sub: `yaklaşık ${usd(e.cost)}` }
+                        : { label: 'kalan hak', value: bytesText(e.free - e.used), sub: e.percent != null ? `%${e.percent} kullanıldı` : undefined }),
+                ]} />,
+            )}
+            <Body>
+                {level === 'danger' && <Notice tone="danger" title="Ücretsiz çıkış hakkı doldu">Bundan sonra iDrive'dan inen her GB için {usd(data.rules.price_per_gb)} ödersin. Şu ana kadarki aşım yaklaşık {usd(e.cost)}.</Notice>}
+                {level === 'warn' && <Notice tone="warn" title={`Ücretsiz çıkış hakkının %${e.percent} kadarı doldu`}>Dönem {localDay(data.cycle.end)} günü bitiyor. Hak dolarsa sonrası için GB başına {usd(data.rules.price_per_gb)} ödenir.</Notice>}
+                {versioned.length > 0 && (
+                    <Notice tone="warn" title="Silinen dosyalar hâlâ yer kaplıyor olabilir">
+                        {versioned.map((x: any) => BUCKET[x.bucket]?.label || x.bucket).join(', ')} deposunda sürümleme açık. iDrive panelinden kapatmazsan silinen dosyalar depoda kalır ve ücretlendirilir.
+                    </Notice>
+                )}
+                {!data.countedSince && <Notice tone="info" title="Çıkış sayımı bugün başladı">Önceki günlerin çıkışı bilinmiyor. O günleri iDrive panelindeki kullanım sayfasından görebilirsin.</Notice>}
+
+                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-4">
+                    <Block title="Bu dönemin çıkış hakkı" hint={`${localDay(data.cycle.start)} ile ${localDay(data.cycle.end)} arası.`}>
+                        {measured ? (
+                            <>
+                                <p className="text-[34px] leading-none font-extrabold tracking-[-0.03em] text-[#0A2A1A]">{bytesText(e.used)}</p>
+                                <p className="mt-2 mb-4 text-[15px] text-[#4B5563]">{bytesText(e.free)} hakkın {e.percent != null ? `%${e.percent} kadarı` : 'ne kadarı'} kullanıldı.</p>
+                                <Meter value={e.percent ?? 0} tone={level} label="Çıkış hakkı" showText={false} />
+                            </>
+                        ) : <p className="text-[15px] text-[#5B6570]">Hakkı hesaplamak için önce duran veri ölçülmeli. Yukarıdaki "Şimdi ölç" düğmesine bas; sonra her gün kendiliğinden ölçülür.</p>}
+                        <p className="mt-4 text-[14px] leading-relaxed text-[#5B6570]">
+                            Sitedeki bütün dosyalar sunucudan geçtiği için iDrive'dan gelen her veri sayılıyor.
+                            iDrive panelinden elle indirdiklerin sayılmaz.{data.countedSince ? ` Sayım ${localDay(data.countedSince)} günü başladı.` : ''}
+                        </p>
+                    </Block>
+                    <Block title="Son 30 günde iDrive'dan çıkan">
+                        <ColumnChart name="Son 30 günde iDrive'dan çıkan veri" data={data.daily.map((d: any) => ({ day: d.day, value: d.bytes }))} format={bytesText} emptyText="Henüz sayılan çıkış yok." />
+                    </Block>
+                </div>
+
+                <section className="pt-4">
+                    <h2 className="text-[22px] font-extrabold tracking-[-0.02em] text-[#0A2A1A]">Depolar</h2>
+                    <p className="mt-1 mb-4 text-[15px] text-[#4B5563]">Duran veri {data.measuredAt ? `${ago(data.measuredAt)} ölçüldü` : 'henüz ölçülmedi'}. Çıkış bu dönemin toplamı.</p>
+                    <Rows>
+                        {data.buckets.map((x: any) => (
+                            <div key={x.bucket} className="bg-white px-5 sm:px-6 py-4 grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-[minmax(0,1.3fr)_120px_minmax(0,1fr)_150px] md:items-center">
+                                <div className="col-span-2 md:col-span-1 min-w-0">
+                                    <p className="text-[16px] font-extrabold text-[#0A2A1A]">{BUCKET[x.bucket]?.label || x.bucket}</p>
+                                    <p className="text-[14px] text-[#5B6570]">{BUCKET[x.bucket]?.what || ''}</p>
+                                    {x.versioned && <div className="mt-1"><Tag tone="warn">Sürümleme açık</Tag></div>}
+                                </div>
+                                <div>
+                                    <p className="text-[16px] font-extrabold tabular-nums">{x.measured ? bytesText(x.stored) : '-'}</p>
+                                    <p className="text-[13.5px] text-[#5B6570]">{x.measured ? `${number(x.objects)} dosya` : 'ölçülmedi'}</p>
+                                </div>
+                                <div className="hidden md:block h-2 bg-[#E4E7EB]" aria-hidden>
+                                    {e.used > 0 && x.egress > 0 && <div className="h-full bg-[#1B7A43]" style={{ width: `${Math.max(1, x.egress / e.used * 100)}%` }} />}
+                                </div>
+                                <div className="md:text-right">
+                                    {x.requests > 0 ? (
+                                        <>
+                                            <p className="text-[16px] font-extrabold tabular-nums">{bytesText(x.egress)} çıktı</p>
+                                            <p className="text-[13.5px] text-[#5B6570]">{number(x.requests)} kez okundu</p>
+                                        </>
+                                    ) : <p className="text-[14.5px] text-[#5B6570]">Çıkış yok</p>}
+                                </div>
+                            </div>
+                        ))}
+                    </Rows>
+                </section>
+
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+                    <Block title="BunnyCDN" hint="Videoyu izleyiciye Bunny gönderir. Bunny bir parçayı bir kez çekip saklar, böylece iDrive'dan tekrar tekrar çıkmaz.">
+                        {!data.bunny ? (
+                            <div className="bg-[#F3F5F4] px-5 py-4 text-[15px] leading-relaxed text-[#374151]">
+                                <p className="font-extrabold text-[#0A2A1A]">Bunny trafiğini de burada görmek istersen</p>
+                                <p className="mt-1">Bunny hesabında Account sayfasındaki API anahtarını kopyala. Sunucudaki .env dosyasına <b className="select-all">BUNNY_API_KEY=anahtar</b> satırını ekle ve sunucuyu yeniden başlat.</p>
+                            </div>
+                        ) : !data.bunny.ok ? <ErrorBox message={`Bunny bilgisi alınamadı: ${data.bunny.error}`} onRetry={reload} /> : (
+                            <Figures items={[
+                                { label: 'izleyicilere giden', value: bytesText(data.bunny.bandwidth), sub: `${number(data.bunny.requests)} istek` },
+                                { label: 'Bunny’nin bizden çektiği', value: bytesText(data.bunny.origin) },
+                                { label: 'Bunny’de hazır bulunan', value: `%${Math.round(data.bunny.hitRate)}` },
+                            ]} />
+                        )}
+                    </Block>
+                    {data.disk && (
+                        <Block title="Hetzner sunucusunun diski" hint={`${gigabytes(data.disk.total)} diskin ${gigabytes(data.disk.free)} kadarı boş.`}>
+                            <Meter value={(1 - data.disk.free / data.disk.total) * 100} tone={lowDisk ? 'danger' : data.disk.free / data.disk.total < 0.2 ? 'warn' : 'ok'} label="Disk doluluğu" />
+                            <p className="mt-3 text-[14px] leading-relaxed text-[#5B6570]">Bu, iDrive'dan ayrı. Videolar burada durmaz; yalnız işlenirken geçici yer kaplar. Site, veritabanı ve geçici dosyalar burada.</p>
+                        </Block>
+                    )}
+                </div>
+
+                {can(P.SETTINGS_MANAGE) && (
+                    <Block title="iDrive kuralı" hint="iDrive'ın sitesinde yazan: duran verinin 3 katına kadar indirme ücretsiz, fazlası GB başına 0,01 dolar. Senin planın farklıysa buradan düzelt.">
+                        <Rules key={JSON.stringify(data.rules)} rules={data.rules} onSaved={reload} />
+                    </Block>
+                )}
+            </Body>
+        </>
+    );
+};
+
+export default Storage;

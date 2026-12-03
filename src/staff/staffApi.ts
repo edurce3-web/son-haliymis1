@@ -94,6 +94,23 @@ async function request<T = any>(
     return data as T;
 }
 
+/** Dosya isteği: belge PDF'i ya da liste. Hata olursa sunucunun mesajını verir. */
+async function requestFile(path: string): Promise<Blob> {
+    const token = staffToken.get();
+    if (!token) throw new StaffApiError('Oturum yok', 401, 'STAFF_AUTH_REQUIRED');
+    let res: Response;
+    try {
+        res = await fetch(`${API_ROOT}/${PREFIX}${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    } catch {
+        throw new StaffApiError('Sunucuya ulaşılamadı.', 0, 'NETWORK');
+    }
+    if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new StaffApiError(data.error || 'Dosya alınamadı', res.status, data.code);
+    }
+    return res.blob();
+}
+
 /** Boş değerleri atarak sorgu metni üretir. */
 const qs = (params: Record<string, string | number | undefined> = {}) =>
     new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
@@ -148,6 +165,32 @@ export const staffApi = {
     watching: () => request<any>('/watching'),
     videos: (params: Params) => request<any>(`/videos?${qs(params)}`),
     stopVideo: (jobId: number, note: string) => request(`/videos/${jobId}/stop`, { method: 'POST', body: { note } }),
+
+    // ── Faturalar ───────────────────────────────────────────────────────
+    invoices: (params: Params) => request<any>(`/invoices?${qs(params)}`),
+    invoice: (id: number) => request<any>(`/invoices/${id}`),
+    invoicePdf: (id: number, saleOnly = false) => requestFile(`/invoices/${id}/pdf${saleOnly ? '?belge=satis' : ''}`),
+    sampleInvoice: () => requestFile('/invoices/sample'),
+    exportInvoices: (params: Params) => requestFile(`/invoices/export?${qs(params)}`),
+    issueInvoice: (id: number, body: { number: string; date: string; file?: { name: string; data: string }; mail?: boolean }) =>
+        request<{ mailed: boolean; mailError: string | null }>(`/invoices/${id}/official`, { method: 'POST', body }),
+    mailInvoice: (id: number) => request(`/invoices/${id}/mail`, { method: 'POST' }),
+    cancelInvoice: (id: number, note: string) => request(`/invoices/${id}/cancel`, { method: 'POST', body: { note } }),
+    reopenInvoice: (id: number) => request(`/invoices/${id}/reopen`, { method: 'POST' }),
+    updateInvoiceBuyer: (id: number, billing: unknown) => request(`/invoices/${id}/buyer`, { method: 'PUT', body: billing }),
+    createInvoice: (merchant_oid: string) => request<{ invoice_id: number }>('/invoices/for-order', { method: 'POST', body: { merchant_oid } }),
+    invoiceSettings: () => request<any>('/invoice-settings'),
+    saveInvoiceSettings: (seller: Record<string, unknown>) => request<any>('/invoice-settings', { method: 'PUT', body: seller }),
+
+    // ── Deneme satışları ────────────────────────────────────────────────
+    testSales: () => request<any>('/sales/test-data'),
+    deleteTestSales: (removeAccess: boolean, ids?: number[]) =>
+        request<{ done: Record<string, number> }>('/sales/test-data/delete', { method: 'POST', body: { confirm: 'SIL', removeAccess, ...(ids ? { ids } : {}) } }),
+
+    // ── Depolama ve trafik ──────────────────────────────────────────────
+    storage: () => request<any>('/storage'),
+    measureStorage: () => request<{ done: boolean; failed?: string[] }>('/storage/measure', { method: 'POST' }),
+    saveStorageRules: (rules: Record<string, unknown>) => request<any>('/storage/rules', { method: 'PUT', body: rules }),
 
     decideCourse: (id: number, decision: string, note: string) =>
         request(`/courses/${id}/decision`, { method: 'POST', body: { decision, note } }),
@@ -261,6 +304,9 @@ export const PERMISSIONS = {
     FINANCE_VIEW: 'finance.view',
     FINANCE_ACT: 'finance.act',
     ACCESS_MANAGE: 'access.manage',
+    SALES_PURGE: 'sales.purge',
+    SETTINGS_MANAGE: 'settings.manage',
+    SYSTEM_VIEW: 'system.view',
     STAFF_MANAGE: 'staff.manage',
     AUDIT_VIEW: 'audit.view',
 } as const;

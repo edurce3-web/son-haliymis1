@@ -59,7 +59,10 @@ const Videos: React.FC = () => {
                         ]} />
                     </Block>
                     {data.disk && (
-                        <Block title="Sunucu diski" hint={`${gigabytes(data.disk.total)} diskin ${gigabytes(data.disk.free)} kadarı boş.`}>
+                        <Block
+                            title="Hetzner sunucusunun diski"
+                            hint={<>{gigabytes(data.disk.total)} diskin {gigabytes(data.disk.free)} kadarı boş. Videolar burada durmaz, yalnız işlenirken geçici yer kaplar. iDrive'daki yer <a href="#/depolama" className="font-bold text-[#16613A] hover:underline underline-offset-4">Depolama</a> sayfasında.</>}
+                        >
                             <Meter value={(1 - data.disk.free / data.disk.total) * 100} tone={lowDisk ? 'danger' : data.disk.free / data.disk.total < 0.2 ? 'warn' : 'ok'} label="Disk doluluğu" />
                         </Block>
                     )}

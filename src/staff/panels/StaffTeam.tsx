@@ -9,7 +9,8 @@ const CAN: Record<string, string> = {
     'content.review': 'Kursları onaylar', 'content.takedown': 'Yayından kaldırır', 'content.delete': 'Kurs siler', 'category.manage': 'Kategori düzenler',
     'user.view': 'Kişileri görür', 'user.sanction': 'Hesap kısıtlar', 'user.delete': 'Hesap siler', 'instructor.verify': 'Eğitmen onaylar',
     'report.handle': 'Şikâyetlere bakar', 'appeal.handle': 'İtirazlara bakar', 'dmca.handle': 'Telife bakar', 'announce.send': 'Duyuru gönderir',
-    'finance.view': 'Satışları görür', 'finance.act': 'Paketleri yönetir', 'access.manage': 'Kurs erişimini açıp kapatır', 'staff.manage': 'Ekibi yönetir', 'audit.view': 'İşlem geçmişini görür',
+    'finance.view': 'Satışları görür', 'finance.act': 'Paketleri yönetir', 'access.manage': 'Kurs erişimini açıp kapatır',
+    'sales.purge': 'Deneme satışlarını siler', 'settings.manage': 'Şirket bilgisini değiştirir', 'system.view': 'Depolamayı görür', 'staff.manage': 'Ekibi yönetir', 'audit.view': 'İşlem geçmişini görür',
 };
 
 /**

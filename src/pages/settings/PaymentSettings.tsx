@@ -1,26 +1,71 @@
-import React from 'react';
-import { Button } from '@/components/ui/button';
-import { CreditCard, PlusCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import BillingForm from '@/components/payment/BillingForm';
+import { Billing, BillingErrors, checkBilling, loadBilling, storeBilling } from '@/components/payment/billing';
 
+/**
+ * Fatura bilgileri. Burada kaydedilen bilgi ödeme sayfasında hazır gelir.
+ */
 const PaymentSettings: React.FC = () => {
+    const [billing, setBilling] = useState<Billing | null>(null);
+    const [saved, setSaved] = useState(false);
+    const [errors, setErrors] = useState<BillingErrors>({});
+    const [failed, setFailed] = useState<string | null>(null);
+    const [busy, setBusy] = useState(false);
+
+    const load = () => {
+        setFailed(null);
+        loadBilling()
+            .then(d => { setBilling(d.saved || d.blank); setSaved(Boolean(d.saved)); })
+            .catch(e => setFailed(e.message));
+    };
+    useEffect(load, []);
+
+    const save = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!billing) return;
+        const found = checkBilling(billing);
+        setErrors(found);
+        const first = Object.keys(found)[0];
+        if (first) { document.getElementById(`fatura-${first}`)?.focus(); return; }
+        setBusy(true);
+        try {
+            setBilling(await storeBilling(billing));
+            setSaved(true);
+            toast.success('Fatura bilgin kaydedildi');
+        } catch (err: any) {
+            if (err.field) setErrors({ [err.field]: err.message });
+            toast.error(err.message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
     return (
-        <div className="space-y-6 max-w-3xl">
-            <div>
-                <h1 className="text-2xl font-bold text-slate-900">Ödeme Yöntemleri</h1>
-            </div>
+        <div>
+            <h1 className="text-[26px] font-extrabold tracking-[-0.02em] text-[#111827]">Fatura bilgileri</h1>
+            <p className="mt-2 mb-6 text-[15px] leading-relaxed text-[#4B5563] max-w-[62ch]">
+                Belgende ve faturanda bu bilgiler yazar. Ödeme yaparken hazır gelir, orada da değiştirebilirsin.
+            </p>
 
-            {/* Eklenmiş herhangi bir ödeme yöntemi yok (Mock Tasarım) */}
-            <div className="bg-slate-50  p-10 flex flex-col items-center justify-center text-center">
-                <div className="w-16 h-16 bg-slate-200 rounded-full flex items-center justify-center text-slate-400 mb-4">
-                    <CreditCard className="w-8 h-8" />
+            {failed && (
+                <div className="bg-[#FFE9E4] px-5 py-4 flex flex-wrap items-center justify-between gap-3" role="alert">
+                    <p className="text-[15px] font-semibold text-[#84190B]">{failed}</p>
+                    <button type="button" onClick={load} className="h-10 px-4 bg-white text-[14px] font-bold hover:bg-[#FFF5F2]">Tekrar dene</button>
                 </div>
-                <h2 className="text-lg font-bold text-slate-800">Kayıtlı Ödeme Yöntemi Yok</h2>
-                <p className="text-sm text-slate-500 mt-2 max-w-sm">Hızlı ve güvenli işlemler için kredi/banka kartınızı buraya ekleyebilirsiniz.</p>
-
-                <Button className="mt-6 bg-brand-700 hover:bg-brand-800 text-white font-medium  h-11 px-6 shadow-[0_8px_16px_-6px_rgba(23,93,93,0.3)] flex items-center gap-2 transition-all">
-                    <PlusCircle className="w-5 h-5" /> Yeni Kart Ekle
-                </Button>
-            </div>
+            )}
+            {!billing && !failed && <div className="h-[420px] bg-[#F5F6F8] motion-safe:animate-pulse" role="status" aria-label="Yükleniyor" />}
+            {billing && (
+                <form onSubmit={save} noValidate className="bg-[#F5F6F8] p-5 sm:p-7">
+                    <BillingForm value={billing} onChange={b => { setBilling(b); setErrors({}); }} errors={errors} />
+                    <button
+                        type="submit" disabled={busy}
+                        className="mt-6 h-12 px-7 bg-[#1B7A43] hover:bg-[#16613A] text-white text-[15px] font-bold transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B7A43]/60 focus-visible:ring-offset-2"
+                    >
+                        {busy ? 'Kaydediliyor' : saved ? 'Değişikliği kaydet' : 'Kaydet'}
+                    </button>
+                </form>
+            )}
         </div>
     );
 };

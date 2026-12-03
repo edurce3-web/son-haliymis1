@@ -246,13 +246,12 @@ const Pricing: React.FC = () => (
 
                         <H3>Fatura alabilir miyim?</H3>
                         <P>
-                            Evet. Satın alma sonrası faturanız e-postanıza gönderilir; geçmiş
-                            faturalarınıza{' '}
+                            Evet. Ödeme onaylanınca satış belgeniz, yasal faturanız kesilince de
+                            faturanız e-postanıza gelir. İkisini de{' '}
                             <Link to="/home/settings/history" className="text-brand-700 hover:underline">
                                 satın alma geçmişinden
                             </Link>{' '}
-                            de ulaşabilirsiniz. Kurumsal fatura için ödeme öncesi bilgilerinizi
-                            fatura ayarlarına girmeniz gerekir.
+                            indirebilirsiniz. Şirket adına fatura için ödeme sayfasında Şirket seçeneğini işaretleyin.
                         </P>
 
                         <H3>Kurumsal / toplu alım yapıyor musunuz?</H3>
