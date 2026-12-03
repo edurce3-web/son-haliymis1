@@ -313,7 +313,7 @@ export const CourseDetailPage = () => {
 
   // Enroll mutation
   const enrollMutation = useMutation({
-    mutationFn: enrollmentAPI.enrollInCourse,
+    mutationFn: (v: { courseId: number; coupon?: string }) => enrollmentAPI.enrollInCourse(v.courseId, v.coupon),
     onSuccess: () => {
       toast.success('Kursa başarıyla kaydoldunuz!');
       queryClient.invalidateQueries({ queryKey: ['enrollments'] });
@@ -389,7 +389,7 @@ export const CourseDetailPage = () => {
       navigate(`/checkout?${params.toString()}`);
     } else {
       // Free course or fully discounted
-      enrollMutation.mutate(courseId);
+      enrollMutation.mutate({ courseId, coupon: appliedCoupon?.code });
     }
   };
 

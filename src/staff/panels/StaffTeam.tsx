@@ -1,141 +1,93 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { toast } from 'sonner';
 import { staffApi } from '../staffApi';
-import type { StaffUser } from '../StaffPortal';
-import { Card, Loading, ErrorBox, Tag, Button, Field, inputClass, formatDate } from '../ui';
+import { dateTime, useLoad, usePanel } from '../panel';
+import { Block, Button, ErrorBox, Field, Loading, Person, Rows, Tag, inputClass } from '../ui';
+
+/** Yetkilerin günlük dildeki karşılığı. */
+const CAN: Record<string, string> = {
+    'content.review': 'Kursları onaylar', 'content.takedown': 'Yayından kaldırır', 'content.delete': 'Kurs siler', 'category.manage': 'Kategori düzenler',
+    'user.view': 'Kişileri görür', 'user.sanction': 'Hesap kısıtlar', 'user.delete': 'Hesap siler', 'instructor.verify': 'Eğitmen onaylar',
+    'report.handle': 'Şikâyetlere bakar', 'appeal.handle': 'İtirazlara bakar', 'dmca.handle': 'Telife bakar', 'announce.send': 'Duyuru gönderir',
+    'finance.view': 'Satışları görür', 'finance.act': 'Paketleri yönetir', 'access.manage': 'Kurs erişimini açıp kapatır', 'staff.manage': 'Ekibi yönetir', 'audit.view': 'İşlem geçmişini görür',
+};
 
 /**
  * Ekip yönetimi.
  *
- * Sahip (owner) rolü bu ekrandan verilemiyor; sunucu da reddediyor. Sahiplik
- * yalnızca sunucudaki grant-staff betiğiyle atanabilir — panelden sahiplik
- * dağıtılabilseydi, tek bir hesabın ele geçirilmesi platformun tamamının
- * kaybı olurdu.
+ * Sahip rolü buradan verilemez, sunucu da reddeder: panelden sahiplik
+ * dağıtılabilseydi tek bir hesabın çalınması her şeyin çalınması olurdu.
  */
-const StaffTeam: React.FC<{ staff: StaffUser }> = ({ staff }) => {
-    const [items, setItems] = useState<any[]>([]);
-    const [roles, setRoles] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-
-    const [email, setEmail] = useState('');
-    const [role, setRole] = useState('content_moderator');
-    const [note, setNote] = useState('');
+const StaffTeam: React.FC = () => {
+    const { staff } = usePanel();
+    const { data, error, reload } = useLoad(() => staffApi.staffList(), []);
+    const [form, setForm] = useState({ email: '', role: 'content_moderator', note: '' });
     const [busy, setBusy] = useState(false);
-
-    const load = useCallback(async () => {
-        setLoading(true);
-        try {
-            const data = await staffApi.staffList();
-            setItems(data.items);
-            setRoles(data.roles.filter((r: any) => r.key !== 'owner'));
-        } catch (e: any) {
-            setError(e.message);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => { load(); }, [load]);
+    const [failed, setFailed] = useState<string | null>(null);
+    const [removing, setRemoving] = useState(0);
+    const roles = (data?.roles || []).filter((r: any) => r.key !== 'owner');
+    const role = roles.find((r: any) => r.key === form.role);
 
     const add = async () => {
         setBusy(true);
-        setError(null);
+        setFailed(null);
         try {
-            await staffApi.addStaff(email.trim(), role, note.trim());
-            setEmail(''); setNote('');
-            await load();
-        } catch (e: any) {
-            setError(e.message);
-        } finally {
-            setBusy(false);
-        }
+            await staffApi.addStaff(form.email.trim(), form.role, form.note.trim());
+            toast.success('Ekibe eklendi');
+            setForm({ email: '', role: form.role, note: '' });
+            reload();
+        } catch (e: any) { setFailed(e.message); } finally { setBusy(false); }
     };
 
-    const selectedRole = roles.find(r => r.key === role);
-
     return (
-        <div className="space-y-7">
-            <Card className="p-5 max-w-2xl">
-                <h2 className="text-[15px] font-bold text-slate-900 mb-4">Ekibe ekle</h2>
-                {error && <div className="mb-3"><ErrorBox message={error} /></div>}
-
-                <div className="grid sm:grid-cols-2 gap-4">
-                    <Field label="E-posta" hint="Kişinin platformda kayıtlı hesabı olmalı.">
-                        <input
-                            value={email}
-                            onChange={e => setEmail(e.target.value)}
-                            className={inputClass}
-                            placeholder="ornek@edurce.com"
-                        />
-                    </Field>
-                    <Field label="Rol">
-                        <select value={role} onChange={e => setRole(e.target.value)} className={inputClass}>
-                            {roles.map(r => <option key={r.key} value={r.key}>{r.label}</option>)}
-                        </select>
-                    </Field>
-                </div>
-
-                {selectedRole && (
-                    <div className="flex flex-wrap gap-1.5 mt-3">
-                        {selectedRole.permissions.map((p: string) => <Tag key={p}>{p}</Tag>)}
-                    </div>
-                )}
-
-                <div className="mt-4">
-                    <Field label="Not" hint="İsteğe bağlı.">
-                        <input value={note} onChange={e => setNote(e.target.value)} className={inputClass} />
-                    </Field>
-                </div>
-
-                <div className="mt-4">
-                    <Button variant="primary" disabled={!email.trim() || busy} onClick={add}>
-                        {busy ? '…' : 'Ekle'}
-                    </Button>
-                </div>
-            </Card>
-
-            <section>
-                <h2 className="text-[13px] font-bold uppercase tracking-[0.1em] text-slate-500 mb-3">
-                    Ekip üyeleri
-                </h2>
-                {loading ? <Loading /> : (
-                    <div className="space-y-2">
-                        {items.map(m => (
-                            <Card key={m.id} className="p-4 flex items-center justify-between gap-4">
-                                <div className="min-w-0">
-                                    <div className="flex items-center gap-2.5 flex-wrap">
-                                        <span className="text-[14px] font-semibold text-slate-900">{m.name}</span>
-                                        <Tag tone={m.role === 'owner' ? 'danger' : 'info'}>{m.roleLabel}</Tag>
-                                        {!m.is_active && <Tag tone="neutral">kapalı</Tag>}
-                                        {!m.totp_enabled && <Tag tone="warn">2FA kurulmadı</Tag>}
-                                        {m.user_id === staff.user_id && <Tag tone="ok">siz</Tag>}
-                                    </div>
-                                    <p className="text-[12.5px] text-slate-500 mt-1">
-                                        {m.email}
-                                        <span className="mx-1.5 text-slate-300">·</span>
-                                        {m.last_seen_at ? `son giriş ${formatDate(m.last_seen_at)}` : 'hiç girmedi'}
-                                    </p>
-                                    {m.note && <p className="text-[12.5px] text-slate-500 mt-0.5">{m.note}</p>}
+        <>
+            {error && <ErrorBox message={error} onRetry={reload} />}
+            {!data ? (!error && <Loading />) : (
+                <Rows>
+                    {data.items.map((m: any) => (
+                        <div key={m.id} className="bg-white px-5 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="min-w-0 flex flex-col sm:flex-row sm:items-center gap-x-6 gap-y-2">
+                                <Person id={m.user_id} name={m.name} sub={m.email} size={52} />
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <Tag tone={m.role === 'owner' ? 'dark' : 'violet'}>{m.roleLabel}</Tag>
+                                    {m.user_id === staff.user_id && <Tag tone="ok">Sen</Tag>}
+                                    {!m.is_active && <Tag>Yetkisi kapalı</Tag>}
+                                    {!m.totp_enabled && <Tag tone="warn">Telefon doğrulaması kurulmamış</Tag>}
+                                    <span className="text-[14px] text-[#5B6570]">{m.last_seen_at ? `son giriş ${dateTime(m.last_seen_at)}` : 'hiç girmedi'}</span>
                                 </div>
+                            </div>
+                            {Boolean(m.is_active) && m.role !== 'owner' && m.user_id !== staff.user_id && (removing === m.user_id
+                                ? (
+                                    <div className="flex gap-1.5 shrink-0">
+                                        <Button size="sm" variant="dangerSolid" onClick={async () => {
+                                            try { await staffApi.disableStaff(m.user_id); toast.success('Yetki kaldırıldı'); setRemoving(0); reload(); } catch (e: any) { toast.error(e.message); }
+                                        }}>Evet, kaldır</Button>
+                                        <Button size="sm" onClick={() => setRemoving(0)}>Vazgeç</Button>
+                                    </div>
+                                )
+                                : <Button size="sm" variant="danger" onClick={() => setRemoving(m.user_id)}>Yetkisini kaldır</Button>)}
+                        </div>
+                    ))}
+                </Rows>
+            )}
 
-                                {m.is_active && m.role !== 'owner' && m.user_id !== staff.user_id && (
-                                    <Button
-                                        variant="danger"
-                                        onClick={async () => {
-                                            if (!confirm(`${m.email} için ekip yetkisi kaldırılsın mı? Açık oturumları da kapanacak.`)) return;
-                                            await staffApi.disableStaff(m.user_id);
-                                            load();
-                                        }}
-                                    >
-                                        Yetkiyi kaldır
-                                    </Button>
-                                )}
-                            </Card>
-                        ))}
+            <Block title="Ekibe kişi ekle" hint="Kişinin sitede hesabı olmalı. Panele ilk girişinde telefonuna doğrulama kurar.">
+                <div className="max-w-[720px] space-y-4">
+                    {failed && <ErrorBox message={failed} />}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <Field label="E-postası"><input value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} className={inputClass} placeholder="ornek@mail.com" /></Field>
+                        <Field label="Görevi">
+                            <select value={form.role} onChange={e => setForm(f => ({ ...f, role: e.target.value }))} className={inputClass}>
+                                {roles.map((r: any) => <option key={r.key} value={r.key}>{r.label}</option>)}
+                            </select>
+                        </Field>
                     </div>
-                )}
-            </section>
-        </div>
+                    {role && <div className="flex flex-wrap gap-1.5">{role.permissions.map((p: string) => <Tag key={p} tone="ok">{CAN[p] || p}</Tag>)}</div>}
+                    <Field label="Not" hint="Boş bırakabilirsin."><input value={form.note} onChange={e => setForm(f => ({ ...f, note: e.target.value }))} className={inputClass} /></Field>
+                    <Button variant="primary" disabled={!form.email.trim() || busy} onClick={add}>{busy ? 'Ekleniyor' : 'Ekle'}</Button>
+                </div>
+            </Block>
+        </>
     );
 };
 

@@ -1,281 +1,87 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
 import { staffApi } from '../staffApi';
-import {
-    Card, Empty, Loading, ErrorBox, Tag, Button, Field,
-    inputClass, textareaClass, formatDate,
-} from '../ui';
+import { dateOnly, money, useDebounced, useLoad } from '../panel';
+import { Block, Button, Empty, ErrorBox, Field, Loading, Meter, Person, Rows, inputClass } from '../ui';
+import { GiftBox } from './shared';
 
-/**
- * Gizli kurs paylaşımı.
- *
- * Bir kursu bir hesaba elle açar. Normal kayıttan farkı: öğrenci sayısına
- * eklenmiyor, satış raporuna girmiyor ve öğrencinin Eğitimlerim sayfasında
- * ayrı bir rozetle görünüyor. Erişim yetkisi aynı — dersleri izliyor,
- * duyuruları alıyor.
- *
- * Arama kutuları en az iki (kurs) ve üç (kullanıcı) karakterden sonra
- * çalışıyor: daha kısa bir sorgu neredeyse tüm tabloyu döndürür ve seçim
- * yapmaya yaramaz.
- */
+/** Kurs hediyeleri: kime, hangi kurs, neden ve ne kadar izlemiş. */
 const CourseGrants: React.FC = () => {
-    const [items, setItems] = useState<any[]>([]);
-    const [total, setTotal] = useState(0);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [creating, setCreating] = useState(false);
+    const { data, error, reload } = useLoad(() => staffApi.grants({ limit: 100 }), []);
+    const [course, setCourse] = useState<any>(null);
+    const [picking, setPicking] = useState(false);
+    const [removing, setRemoving] = useState(0);
+    const close = () => { setCourse(null); setPicking(false); };
 
-    const load = useCallback(async () => {
-        setLoading(true);
+    const revoke = async (g: any) => {
         try {
-            const data = await staffApi.grants({ limit: 100 });
-            setItems(data.items);
-            setTotal(data.total);
-        } catch (e: any) {
-            setError(e.message);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => { load(); }, [load]);
+            await staffApi.revokeGrant(g.enrollment_id);
+            toast.success('Hediye geri alındı');
+            setRemoving(0); reload();
+        } catch (e: any) { toast.error(e.message); }
+    };
 
     return (
-        <div className="space-y-7">
-            <p className="text-[13.5px] text-slate-600 max-w-2xl leading-relaxed">
-                Buradan verilen erişim satış sayılmaz: kursun öğrenci sayısına eklenmez,
-                gelir raporuna girmez. Kullanıcı dersleri izleyebilir ve kurs duyurularını
-                alır; Eğitimlerim sayfasında ayrı bir rozetle görünür.
-            </p>
+        <>
+            {course ? <GiftBox courseId={course.course_id} courseTitle={course.title} onCancel={close} onDone={() => { close(); reload(); }} />
+                : picking ? <CoursePicker onPick={setCourse} onCancel={close} />
+                    : <Button variant="primary" onClick={() => setPicking(true)}>Kurs hediye et</Button>}
 
-            {error && <ErrorBox message={error} />}
-
-            {creating ? (
-                <GrantForm
-                    onCancel={() => setCreating(false)}
-                    onDone={() => { setCreating(false); load(); }}
-                />
-            ) : (
-                <Button variant="primary" onClick={() => setCreating(true)}>
-                    Yeni paylaşım
-                </Button>
-            )}
-
-            <section>
-                <h2 className="text-[13px] font-bold uppercase tracking-[0.1em] text-slate-500 mb-3">
-                    Paylaşılan kurslar ({total})
-                </h2>
-
-                {loading ? <Loading /> : items.length === 0 ? (
-                    <Empty text="Henüz gizli paylaşım yok." />
-                ) : (
-                    <div className="space-y-2">
-                        {items.map(g => (
-                            <Card key={g.enrollment_id} className="p-4 flex items-start justify-between gap-4">
+            {error && <ErrorBox message={error} onRetry={reload} />}
+            {!data ? (!error && <Loading />) : data.items.length === 0 ? <Empty text="Henüz kurs hediye edilmedi" /> : (
+                <Rows>
+                    {data.items.map((g: any) => (
+                        <div key={g.enrollment_id} className="bg-white px-5 sm:px-6 py-5">
+                            <div className="grid grid-cols-1 gap-x-7 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_minmax(0,0.8fr)_190px] lg:items-center">
+                                <Person id={g.user_id} name={g.user_name} sub={g.email} />
                                 <div className="min-w-0">
-                                    <div className="flex items-center gap-2.5 flex-wrap">
-                                        <span className="text-[14px] font-semibold text-slate-900">
-                                            {g.course_title}
-                                        </span>
-                                        <Tag tone="info">gizli</Tag>
-                                        {Number(g.progress_percentage) > 0 && (
-                                            <Tag tone="ok">%{Math.round(Number(g.progress_percentage))} izlendi</Tag>
-                                        )}
-                                    </div>
-                                    <p className="text-[12.5px] text-slate-500 mt-1">
-                                        {g.user_name} · {g.email}
-                                        <span className="mx-1.5 text-slate-300">·</span>
-                                        {formatDate(g.enrollment_date)}
-                                        {g.granted_by_name && (
-                                            <>
-                                                <span className="mx-1.5 text-slate-300">·</span>
-                                                {g.granted_by_name}
-                                            </>
-                                        )}
-                                    </p>
-                                    {g.grant_note && (
-                                        <p className="text-[12.5px] text-slate-600 mt-1.5 pl-2.5">
-                                            {g.grant_note}
-                                        </p>
-                                    )}
+                                    <a href={`#/kurslar/${g.course_id}`} className="text-[15.5px] font-extrabold hover:underline underline-offset-4">{g.course_title}</a>
+                                    <p className="text-[14px] text-[#5B6570]">{[dateOnly(g.enrollment_date), g.granted_by_name, g.grant_note].filter(Boolean).join(', ')}</p>
                                 </div>
-
-                                <Button
-                                    variant="danger"
-                                    onClick={async () => {
-                                        if (!confirm(`${g.email} hesabından "${g.course_title}" erişimi kaldırılsın mı?`)) return;
-                                        try {
-                                            await staffApi.revokeGrant(g.enrollment_id);
-                                            load();
-                                        } catch (e: any) { setError(e.message); }
-                                    }}
-                                >
-                                    Kaldır
-                                </Button>
-                            </Card>
-                        ))}
-                    </div>
-                )}
-            </section>
-        </div>
+                                <Meter value={Number(g.progress_percentage) || 0} label="İlerleme" />
+                                {removing === g.enrollment_id
+                                    ? <div className="flex lg:justify-end gap-1.5"><Button size="sm" variant="dangerSolid" onClick={() => revoke(g)}>Evet, geri al</Button><Button size="sm" onClick={() => setRemoving(0)}>Vazgeç</Button></div>
+                                    : <div className="flex lg:justify-end"><Button size="sm" variant="danger" onClick={() => setRemoving(g.enrollment_id)}>Geri al</Button></div>}
+                            </div>
+                        </div>
+                    ))}
+                </Rows>
+            )}
+        </>
     );
 };
 
-const GrantForm: React.FC<{ onCancel: () => void; onDone: () => void }> = ({ onCancel, onDone }) => {
-    const [courseQuery, setCourseQuery] = useState('');
-    const [courseResults, setCourseResults] = useState<any[]>([]);
-    const [course, setCourse] = useState<any>(null);
-
-    const [userQuery, setUserQuery] = useState('');
-    const [userResults, setUserResults] = useState<any[]>([]);
-    const [user, setUser] = useState<any>(null);
-
-    const [note, setNote] = useState('');
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-
-    // Her tuşta istek atmamak için kısa bir bekleme
+const CoursePicker: React.FC<{ onPick: (c: any) => void; onCancel: () => void }> = ({ onPick, onCancel }) => {
+    const [q, setQ] = useState('');
+    const [items, setItems] = useState<any[] | null>(null);
+    const term = useDebounced(q.trim(), 300);
     useEffect(() => {
-        if (course || courseQuery.trim().length < 2) { setCourseResults([]); return; }
-        const t = setTimeout(() => {
-            staffApi.searchGrantCourses(courseQuery.trim())
-                .then(d => setCourseResults(d.items))
-                .catch(() => setCourseResults([]));
-        }, 300);
-        return () => clearTimeout(t);
-    }, [courseQuery, course]);
-
-    useEffect(() => {
-        if (user || userQuery.trim().length < 3) { setUserResults([]); return; }
-        const t = setTimeout(() => {
-            staffApi.searchGrantUsers(userQuery.trim())
-                .then(d => setUserResults(d.items))
-                .catch(() => setUserResults([]));
-        }, 300);
-        return () => clearTimeout(t);
-    }, [userQuery, user]);
-
-    const canSubmit = course && user && note.trim().length >= 5;
-
+        if (term.length < 2) { setItems(null); return; }
+        let live = true;
+        staffApi.searchGrantCourses(term).then(d => { if (live) setItems(d.items); }).catch(() => { if (live) setItems([]); });
+        return () => { live = false; };
+    }, [term]);
     return (
-        <Card className="p-5 max-w-2xl">
-            <h2 className="text-[15px] font-bold text-slate-900 mb-4">Yeni gizli paylaşım</h2>
-            {error && <div className="mb-3"><ErrorBox message={error} /></div>}
-
-            <div className="space-y-5">
-                <Field label="Kurs" hint="En az 2 karakter yazın.">
-                    {course ? (
-                        <div className="flex items-center justify-between gap-3 h-9 px-3  bg-slate-50">
-                            <span className="text-[13.5px] text-slate-800 truncate">{course.title}</span>
-                            <button
-                                onClick={() => { setCourse(null); setCourseQuery(''); }}
-                                className="text-[12.5px] font-semibold text-slate-500 hover:text-slate-900 shrink-0"
-                            >
-                                Değiştir
-                            </button>
-                        </div>
-                    ) : (
-                        <>
-                            <input
-                                value={courseQuery}
-                                onChange={e => setCourseQuery(e.target.value)}
-                                placeholder="Kurs adı"
-                                className={inputClass}
-                            />
-                            {courseResults.length > 0 && (
-                                <div className="mt-1.5  bg-[#F5F6F8] max-h-52 overflow-y-auto">
-                                    {courseResults.map(c => (
-                                        <button
-                                            key={c.course_id}
-                                            onClick={() => setCourse(c)}
-                                            className="w-full px-3 py-2 text-left hover:bg-slate-50 transition-colors"
-                                        >
-                                            <span className="block text-[13.5px] text-slate-800 truncate">{c.title}</span>
-                                            <span className="block text-[12px] text-slate-500">
-                                                {c.instructor_name || 'eğitmen yok'} · {Number(c.price) > 0 ? `${c.price} ₺` : 'ücretsiz'} · {c.review_status}
-                                            </span>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </>
-                    )}
-                </Field>
-
-                <Field label="Kullanıcı" hint="E-posta veya ad soyad, en az 3 karakter.">
-                    {user ? (
-                        <div className="flex items-center justify-between gap-3 h-9 px-3  bg-slate-50">
-                            <span className="text-[13.5px] text-slate-800 truncate">
-                                {user.name} · {user.email}
-                            </span>
-                            <button
-                                onClick={() => { setUser(null); setUserQuery(''); }}
-                                className="text-[12.5px] font-semibold text-slate-500 hover:text-slate-900 shrink-0"
-                            >
-                                Değiştir
-                            </button>
-                        </div>
-                    ) : (
-                        <>
-                            <input
-                                value={userQuery}
-                                onChange={e => setUserQuery(e.target.value)}
-                                placeholder="ornek@mail.com"
-                                className={inputClass}
-                            />
-                            {userResults.length > 0 && (
-                                <div className="mt-1.5  bg-[#F5F6F8] max-h-52 overflow-y-auto">
-                                    {userResults.map(u => (
-                                        <button
-                                            key={u.user_id}
-                                            onClick={() => setUser(u)}
-                                            className="w-full px-3 py-2 text-left hover:bg-slate-50 transition-colors"
-                                        >
-                                            <span className="block text-[13.5px] text-slate-800 truncate">{u.name}</span>
-                                            <span className="block text-[12px] text-slate-500">
-                                                {u.email}
-                                                {u.account_status !== 'active' && ` · ${u.account_status}`}
-                                            </span>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </>
-                    )}
-                </Field>
-
-                <Field label="Gerekçe" hint="Kayda geçer; en az 5 karakter.">
-                    <textarea
-                        rows={2}
-                        value={note}
-                        onChange={e => setNote(e.target.value)}
-                        placeholder="Örn: iade sonrası telafi erişimi"
-                        className={textareaClass}
-                    />
-                </Field>
-
-                <div className="flex gap-2">
-                    <Button
-                        variant="primary"
-                        disabled={!canSubmit || busy}
-                        onClick={async () => {
-                            setBusy(true);
-                            setError(null);
-                            try {
-                                await staffApi.createGrant(course.course_id, user.user_id, note.trim());
-                                onDone();
-                            } catch (e: any) {
-                                setError(e.message);
-                            } finally {
-                                setBusy(false);
-                            }
-                        }}
-                    >
-                        {busy ? '…' : 'Paylaş'}
-                    </Button>
-                    <Button onClick={onCancel} disabled={busy}>Vazgeç</Button>
-                </div>
+        <Block title="Hangi kurs?">
+            <div className="max-w-[640px]">
+                <Field label="Kurs adı" hint="Yalnız yayındaki kurslar çıkar."><input value={q} onChange={e => setQ(e.target.value)} className={inputClass} autoFocus /></Field>
+                {items && items.length === 0 && <p className="mt-2 text-[14.5px] text-[#5B6570]">Yayında böyle bir kurs yok.</p>}
+                {items && items.length > 0 && (
+                    <ul className="mt-2 max-h-72 overflow-y-auto space-y-[3px]">
+                        {items.map(c => (
+                            <li key={c.course_id}>
+                                <button type="button" onClick={() => onPick(c)} className={cn('w-full bg-[#F6F7F8] px-4 py-2.5 text-left hover:bg-[#E1F8EA]', 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1B7A43]/60')}>
+                                    <span className="block text-[15px] font-bold">{c.title}</span>
+                                    <span className="block text-[13.5px] text-[#5B6570]">{c.instructor_name || 'Eğitmeni yok'}, {Number(c.price) > 0 ? money(c.price) : 'ücretsiz'}</span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                <div className="mt-4"><Button onClick={onCancel}>Vazgeç</Button></div>
             </div>
-        </Card>
+        </Block>
     );
 };
 

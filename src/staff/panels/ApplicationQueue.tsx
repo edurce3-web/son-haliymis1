@@ -1,123 +1,83 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { toast } from 'sonner';
 import { staffApi } from '../staffApi';
-import { Card, Empty, Loading, ErrorBox, Tag, Button, Tabs, ReasonBox, formatDate } from '../ui';
+import { ago, useFilters, useLoad, usePanel } from '../panel';
+import { Button, Empty, ErrorBox, Loading, Person, ReasonBox, Rows, Tabs, Tag } from '../ui';
 
 const TABS = [
     { value: 'pending', label: 'Bekleyen' },
-    { value: 'approved', label: 'Onaylı' },
+    { value: 'approved', label: 'Onaylanan' },
     { value: 'rejected', label: 'Reddedilen' },
 ];
 
-/**
- * Eğitmen başvuruları.
- *
- * Başvuru anında otomatik onaylanıyordu; bu ekran onayı insana bağlıyor.
- * Onay verilmezse is_instructor kapalı kalıyor ve kişi eğitmen paneline
- * giremiyor.
- */
+const parseExpertise = (raw: any): string[] => {
+    if (Array.isArray(raw)) return raw;
+    if (!raw) return [];
+    try {
+        const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        return Array.isArray(parsed) ? parsed : Object.values(parsed);
+    } catch { return []; }
+};
+
+/** Eğitmen başvuruları. Onay verilmezse kişi eğitmen paneline giremez. */
 const ApplicationQueue: React.FC = () => {
-    const [status, setStatus] = useState('pending');
-    const [items, setItems] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const { refreshCounts } = usePanel();
+    const [f, setF] = useFilters({ durum: 'pending' });
+    const { data, error, reload } = useLoad(() => staffApi.applications(f.durum), [f.durum]);
     const [acting, setActing] = useState<{ id: number; approve: boolean } | null>(null);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await staffApi.applications(status);
-            setItems(data.items);
-        } catch (e: any) {
-            setError(e.message);
-        } finally {
-            setLoading(false);
-        }
-    }, [status]);
-
-    useEffect(() => { load(); }, [load]);
-
-    const parseExpertise = (raw: any): string[] => {
-        if (Array.isArray(raw)) return raw;
-        if (!raw) return [];
-        try {
-            const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-            return Array.isArray(parsed) ? parsed : Object.values(parsed);
-        } catch { return []; }
-    };
-
     return (
-        <div>
-            <Tabs value={status} onChange={setStatus} options={TABS} />
-            {error && <ErrorBox message={error} />}
-            {loading ? <Loading /> : items.length === 0 ? (
-                <Empty text="Başvuru yok." />
+        <>
+            <Tabs value={f.durum} onChange={durum => setF({ durum })} options={TABS} />
+            {error && <ErrorBox message={error} onRetry={reload} />}
+            {!data ? (!error && <Loading />) : data.items.length === 0 ? (
+                <Empty text={f.durum === 'pending' ? 'Bekleyen başvuru yok' : 'Burada başvuru yok'} />
             ) : (
-                <div className="space-y-2">
-                    {items.map(app => {
+                <Rows>
+                    {data.items.map((app: any) => {
                         const expertise = parseExpertise(app.expertise);
                         const isActing = acting?.id === app.application_id;
                         return (
-                            <Card key={app.application_id} className="p-4">
-                                <div className="flex items-start gap-2.5 flex-wrap">
-                                    <span className="text-[14.5px] font-semibold text-slate-900">{app.full_name}</span>
-                                    {app.title && <Tag tone="info">{app.title}</Tag>}
-                                    {app.account_status !== 'active' && (
-                                        <Tag tone="danger">hesap {app.account_status}</Tag>
-                                    )}
-                                    {Number(app.course_count) > 0 && (
-                                        <Tag tone="neutral">{app.course_count} kurs</Tag>
+                            <div key={app.application_id} className="bg-white px-5 sm:px-6 py-6">
+                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-5">
+                                    <div className="min-w-0">
+                                        <Person id={app.user_id} name={app.full_name} image={app.profile_image_path} sub={`${app.title || 'Unvan yazmamış'}, ${app.email}`} size={56} />
+                                        <div className="mt-3 flex flex-wrap gap-1.5">
+                                            {app.account_status !== 'active' && <Tag tone="danger">Hesabı kısıtlı</Tag>}
+                                            {Number(app.course_count) > 0 && <Tag tone="info">{app.course_count} kursu var</Tag>}
+                                            {expertise.map((e, i) => <Tag key={i}>{String(e)}</Tag>)}
+                                        </div>
+                                        {app.bio && <p className="mt-3 text-[15.5px] leading-relaxed whitespace-pre-line max-w-[75ch]">{app.bio}</p>}
+                                        <p className="mt-2 text-[14px] text-[#5B6570]">{ago(app.created_at)} başvurdu</p>
+                                    </div>
+                                    {f.durum === 'pending' && !isActing && (
+                                        <div className="flex gap-2 shrink-0">
+                                            <Button variant="primary" onClick={() => setActing({ id: app.application_id, approve: true })}>Onayla</Button>
+                                            <Button variant="danger" onClick={() => setActing({ id: app.application_id, approve: false })}>Reddet</Button>
+                                        </div>
                                     )}
                                 </div>
-                                <p className="text-[12.5px] text-slate-500 mt-1">
-                                    {app.email}
-                                    <span className="mx-1.5 text-slate-300">·</span>
-                                    {formatDate(app.created_at)}
-                                </p>
-
-                                {app.bio && (
-                                    <p className="text-[13.5px] text-slate-700 leading-relaxed mt-3 whitespace-pre-line max-h-32 overflow-y-auto">
-                                        {app.bio}
-                                    </p>
+                                {isActing && (
+                                    <ReasonBox
+                                        danger={!acting.approve}
+                                        title={acting.approve ? `${app.full_name} eğitmen olsun mu?` : `${app.full_name} neden reddediliyor?`}
+                                        note={acting.approve ? 'Eğitmen paneline girebilir ve kurs açabilir.' : 'Yazdığın sebep başvurana bildirim olarak gider.'}
+                                        confirmLabel={acting.approve ? 'Onayla' : 'Reddet'} minLength={acting.approve ? 0 : 10}
+                                        suggestions={acting.approve ? [] : ['Bilgiler eksik.', 'Uzmanlık alanı anlaşılmıyor.', 'Sahte hesap gibi görünüyor.']}
+                                        onCancel={() => setActing(null)}
+                                        onConfirm={async note => {
+                                            await staffApi.decideApplication(app.application_id, acting.approve, note);
+                                            toast.success(acting.approve ? 'Başvuru onaylandı' : 'Başvuru reddedildi');
+                                            setActing(null); reload(); refreshCounts();
+                                        }}
+                                    />
                                 )}
-
-                                {expertise.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5 mt-3">
-                                        {expertise.map((e, i) => <Tag key={i}>{String(e)}</Tag>)}
-                                    </div>
-                                )}
-
-                                {status === 'pending' && (
-                                    isActing ? (
-                                        <ReasonBox
-                                            title={acting.approve ? 'Onay notu (isteğe bağlı)' : 'Red gerekçesi — başvurana iletilecek'}
-                                            confirmLabel={acting.approve ? 'Onayla' : 'Reddet'}
-                                            minLength={acting.approve ? 0 : 10}
-                                            danger={!acting.approve}
-                                            onCancel={() => setActing(null)}
-                                            onConfirm={async (note) => {
-                                                await staffApi.decideApplication(app.application_id, acting.approve, note);
-                                                setActing(null);
-                                                load();
-                                            }}
-                                        />
-                                    ) : (
-                                        <div className="flex gap-2 mt-4">
-                                            <Button variant="primary" onClick={() => setActing({ id: app.application_id, approve: true })}>
-                                                Onayla
-                                            </Button>
-                                            <Button onClick={() => setActing({ id: app.application_id, approve: false })}>
-                                                Reddet
-                                            </Button>
-                                        </div>
-                                    )
-                                )}
-                            </Card>
+                            </div>
                         );
                     })}
-                </div>
+                </Rows>
             )}
-        </div>
+        </>
     );
 };
 

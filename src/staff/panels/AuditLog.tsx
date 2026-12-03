@@ -1,110 +1,53 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React from 'react';
 import { staffApi } from '../staffApi';
-import { Card, Empty, Loading, ErrorBox, Tag, Button, inputClass, formatDate } from '../ui';
+import { dateTime, readable, useFilters, useLoad } from '../panel';
+import { Empty, ErrorBox, Loading, Pager, Picker, Rows, Tag } from '../ui';
 
 const FILTERS = [
-    { value: '', label: 'Hepsi' },
-    { value: 'course', label: 'Kurs' },
-    { value: 'user', label: 'Hesap' },
-    { value: 'lesson', label: 'Ders' },
-    { value: 'report', label: 'Şikâyet' },
-    { value: 'appeal', label: 'İtiraz' },
-    { value: 'dmca', label: 'Telif' },
-    { value: 'review', label: 'Değerlendirme' },
-    { value: 'staff', label: 'Ekip' },
-    { value: 'announcement', label: 'Duyuru' },
+    { value: '', label: 'Bütün işlemler' }, { value: 'course', label: 'Kurs' }, { value: 'lesson', label: 'Ders' }, { value: 'video', label: 'Video' },
+    { value: 'access', label: 'Kurs erişimi' }, { value: 'grant', label: 'Kurs hediyesi' }, { value: 'progress', label: 'İlerleme' }, { value: 'user', label: 'Hesap' },
+    { value: 'report', label: 'Şikâyet' }, { value: 'appeal', label: 'İtiraz' }, { value: 'dmca', label: 'Telif' }, { value: 'review', label: 'Yorum' },
+    { value: 'bundle', label: 'Paket' }, { value: 'home_shelf', label: 'Vitrin' }, { value: 'announcement', label: 'Duyuru' },
+    { value: 'messages', label: 'Mesaj okuma' }, { value: 'staff', label: 'Panel girişi ve ekip' },
 ];
 
-/** Eylem adına göre renk — hangi tür işlem olduğu listede tek bakışta görünsün. */
+/** İşlemin türü tek bakışta belli olsun. */
 const toneFor = (action: string) => {
-    if (action.includes('rejected') || action.includes('ban') || action.includes('taken_down')
-        || action.includes('removed') || action.includes('hidden') || action.includes('failed')) return 'danger';
-    if (action.includes('approved') || action.includes('restored') || action.includes('lifted')) return 'ok';
-    if (action.includes('suspension') || action.includes('warning')) return 'warn';
+    if (/rejected|\.ban|taken_down|removed|hidden|failed|revoked|deleted|stopped/.test(action)) return 'danger';
+    if (/approved|restored|lifted|created|add|completed/.test(action)) return 'ok';
+    if (/suspension|warning/.test(action)) return 'warn';
     return 'neutral';
 };
+const groupOf = (action: string) => FILTERS.find(f => f.value && action.startsWith(f.value))?.label || 'Diğer';
 
-/**
- * Denetim günlüğü.
- *
- * Yalnızca okunur. Kayıt düzenleme ya da silme uçları bilerek yazılmadı:
- * moderatörün ne yaptığını moderatörün kendisi de değiştirememeli.
- */
+/** Yalnız okunur: moderatör kendi yaptığını da değiştiremez. */
 const AuditLog: React.FC = () => {
-    const [filter, setFilter] = useState('');
-    const [items, setItems] = useState<any[]>([]);
-    const [total, setTotal] = useState(0);
-    const [page, setPage] = useState(1);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-
-    const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await staffApi.audit({ action: filter, page, limit: 50 });
-            setItems(data.items);
-            setTotal(data.total);
-        } catch (e: any) {
-            setError(e.message);
-        } finally {
-            setLoading(false);
-        }
-    }, [filter, page]);
-
-    useEffect(() => { load(); }, [load]);
-
-    const pages = Math.max(1, Math.ceil(total / 50));
+    const [f, setF] = useFilters({ tur: '', page: '1' });
+    const { data, error, reload } = useLoad(() => staffApi.audit({ action: f.tur, page: f.page, limit: 50 }), [f.tur, f.page]);
 
     return (
-        <div>
-            <div className="flex items-center gap-3 mb-4">
-                <select
-                    value={filter}
-                    onChange={e => { setFilter(e.target.value); setPage(1); }}
-                    className={`${inputClass} w-48`}
-                >
-                    {FILTERS.map(f => <option key={f.value} value={f.value}>{f.label}</option>)}
-                </select>
-                <span className="text-[13px] text-slate-500 tabular-nums">{total} kayıt</span>
-            </div>
-
-            {error && <ErrorBox message={error} />}
-            {loading ? <Loading /> : items.length === 0 ? <Empty text="Kayıt yok." /> : (
+        <>
+            <Picker label="İşlem türü" value={f.tur} onChange={tur => setF({ tur, page: '1' })} options={FILTERS} />
+            {error && <ErrorBox message={error} onRetry={reload} />}
+            {!data ? (!error && <Loading rows={6} />) : data.items.length === 0 ? <Empty text="Burada kayıt yok" /> : (
                 <>
-                    <Card className="">
-                        {items.map(entry => (
-                            <div key={entry.id} className="px-4 py-3">
-                                <div className="flex items-start gap-3">
-                                    <span className="text-[12px] text-slate-400 tabular-nums shrink-0 w-32 pt-0.5">
-                                        {formatDate(entry.created_at)}
-                                    </span>
-                                    <Tag tone={toneFor(entry.action)}>{entry.action}</Tag>
-                                    <div className="min-w-0 flex-1">
-                                        <p className="text-[13.5px] text-slate-800">
-                                            {entry.summary || '—'}
-                                        </p>
-                                        <p className="text-[11.5px] text-slate-400 mt-0.5">
-                                            {entry.actor_name || 'sistem'}
-                                            {entry.actor_email && ` <${entry.actor_email}>`}
-                                            {entry.ip && <span className="ml-2 font-mono">{entry.ip}</span>}
-                                        </p>
-                                    </div>
-                                </div>
+                    <Rows>
+                        {data.items.map((x: any) => (
+                            <div key={x.id} className="bg-white px-5 sm:px-6 py-4 grid grid-cols-1 gap-x-6 gap-y-1.5 md:grid-cols-[168px_150px_minmax(0,1fr)_200px] md:items-start">
+                                <p className="text-[14px] text-[#5B6570]">{dateTime(x.created_at)}</p>
+                                <div><Tag tone={toneFor(x.action)} title={x.action}>{groupOf(x.action)}</Tag></div>
+                                <p className="text-[15px] font-semibold">{readable(x.summary) || x.action}</p>
+                                <p className="text-[14px] text-[#5B6570] min-w-0">
+                                    <span className="block font-semibold text-[#374151]">{x.actor_name || 'Sistem'}</span>
+                                    {x.ip && <span className="block text-[13px]">IP {x.ip}</span>}
+                                </p>
                             </div>
                         ))}
-                    </Card>
-
-                    {pages > 1 && (
-                        <div className="flex items-center gap-3 mt-4">
-                            <Button disabled={page <= 1} onClick={() => setPage(p => p - 1)}>Önceki</Button>
-                            <span className="text-[13px] text-slate-500 tabular-nums">{page} / {pages}</span>
-                            <Button disabled={page >= pages} onClick={() => setPage(p => p + 1)}>Sonraki</Button>
-                        </div>
-                    )}
+                    </Rows>
+                    <Pager page={data.page} total={data.total} limit={data.limit} onPage={p => setF({ page: String(p) })} />
                 </>
             )}
-        </div>
+        </>
     );
 };
 

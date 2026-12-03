@@ -1,112 +1,72 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { toast } from 'sonner';
 import { staffApi } from '../staffApi';
-import { Card, Empty, Loading, ErrorBox, Tag, Button, Tabs, ReasonBox, formatDate } from '../ui';
+import { ago, useFilters, useLoad, usePanel } from '../panel';
+import { Button, Empty, ErrorBox, LinkButton, Loading, Person, ReasonBox, Rows, Tabs, Tag } from '../ui';
+import { TargetBox } from './shared';
 
 const TABS = [
     { value: 'open', label: 'Açık' },
-    { value: 'in_review', label: 'İncelemede' },
-    { value: 'upheld', label: 'Karar korundu' },
-    { value: 'overturned', label: 'Karar bozuldu' },
+    { value: 'in_review', label: 'İncelenen' },
+    { value: 'upheld', label: 'Reddedilen' },
+    { value: 'overturned', label: 'Kabul edilen' },
 ];
-
-const SUBJECT_LABEL: Record<string, string> = {
-    course: 'Kurs kararı', book: 'Kitap kararı',
-    account: 'Hesap kısıtlaması', review: 'Değerlendirme',
+const SUBJECT: Record<string, string> = {
+    course: 'Kurs kararı', book: 'Kitap kararı', account: 'Hesap kısıtlaması', review: 'Yorum kararı',
 };
 
-/**
- * İtiraz kuyruğu.
- *
- * İki sonuç var: kararı korumak (upheld) ya da bozmak (overturned). Karar
- * bozulduğunda ilgili içeriğin geri alınması ayrı bir işlem; bilerek otomatik
- * değil, çünkü hangi kısmın geri alınacağı itiraza göre değişiyor.
- */
+/** İtirazlar. Kabul etmek kararı kendiliğinden geri almaz; ilgili sayfadan ayrıca düzeltirsin. */
 const AppealQueue: React.FC = () => {
-    const [status, setStatus] = useState('open');
-    const [items, setItems] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const { refreshCounts } = usePanel();
+    const [f, setF] = useFilters({ durum: 'open' });
+    const { data, error, reload } = useLoad(() => staffApi.appeals(f.durum), [f.durum]);
     const [acting, setActing] = useState<{ id: number; decision: string } | null>(null);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await staffApi.appeals(status);
-            setItems(data.items);
-        } catch (e: any) {
-            setError(e.message);
-        } finally {
-            setLoading(false);
-        }
-    }, [status]);
-
-    useEffect(() => { load(); }, [load]);
-
     return (
-        <div>
-            <Tabs value={status} onChange={setStatus} options={TABS} />
-            {error && <ErrorBox message={error} />}
-            {loading ? <Loading /> : items.length === 0 ? (
-                <Empty text="Bu durumda itiraz yok." />
-            ) : (
-                <div className="space-y-2">
-                    {items.map(appeal => {
-                        const isActing = acting?.id === appeal.id;
+        <>
+            <Tabs value={f.durum} onChange={durum => setF({ durum })} options={TABS} />
+            {error && <ErrorBox message={error} onRetry={reload} />}
+            {!data ? (!error && <Loading />) : data.items.length === 0 ? <Empty text={f.durum === 'open' ? 'Açık itiraz yok' : 'Burada itiraz yok'} /> : (
+                <Rows>
+                    {data.items.map((a: any) => {
+                        const isActing = acting?.id === a.id;
                         return (
-                            <Card key={appeal.id} className="p-4">
-                                <div className="flex items-center gap-2.5 flex-wrap">
-                                    <Tag tone="info">{SUBJECT_LABEL[appeal.subject_type] || appeal.subject_type}</Tag>
-                                    {appeal.subject_id && (
-                                        <span className="text-[13px] text-slate-500">#{appeal.subject_id}</span>
-                                    )}
-                                    <span className="text-[14px] font-semibold text-slate-900">{appeal.user_name}</span>
-                                    <span className="text-[12.5px] text-slate-500">{appeal.email}</span>
-                                    <span className="text-[12px] text-slate-400 tabular-nums">
-                                        {formatDate(appeal.created_at)}
-                                    </span>
-                                </div>
-
-                                <p className="text-[13.5px] text-slate-700 leading-relaxed mt-3 whitespace-pre-line max-h-48 overflow-y-auto">
-                                    {appeal.message}
-                                </p>
-
-                                {appeal.decision_note && (
-                                    <p className="text-[12.5px] text-slate-600 mt-3 pl-2.5">
-                                        {appeal.decision_note}
-                                    </p>
-                                )}
-
-                                {['open', 'in_review'].includes(appeal.status) && (
-                                    isActing ? (
-                                        <ReasonBox
-                                            title="Gerekçe — itiraz sahibine aynen iletilecek"
-                                            confirmLabel={acting.decision === 'upheld' ? 'Kararı koru' : 'Kararı boz'}
-                                            danger={acting.decision === 'upheld'}
-                                            onCancel={() => setActing(null)}
-                                            onConfirm={async (note) => {
-                                                await staffApi.decideAppeal(appeal.id, acting.decision, note);
-                                                setActing(null);
-                                                load();
-                                            }}
-                                        />
-                                    ) : (
-                                        <div className="flex gap-2 mt-4">
-                                            <Button variant="primary" onClick={() => setActing({ id: appeal.id, decision: 'overturned' })}>
-                                                Kararı boz
-                                            </Button>
-                                            <Button onClick={() => setActing({ id: appeal.id, decision: 'upheld' })}>
-                                                Kararı koru
-                                            </Button>
+                            <div key={a.id} className="bg-white px-5 sm:px-6 py-5">
+                                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2 mb-3">
+                                            <Tag tone="info">{SUBJECT[a.subject_type] || a.subject_type}</Tag>
+                                            <span className="text-[14px] text-[#5B6570]">{ago(a.created_at)}</span>
                                         </div>
-                                    )
+                                        <Person id={a.user_id} name={a.user_name} sub={a.email} />
+                                        <p className="mt-3 text-[15.5px] leading-relaxed whitespace-pre-line max-w-[75ch]">{a.message}</p>
+                                        {a.subject_type !== 'account' && <TargetBox label="İtiraz edilen" target={a.target} />}
+                                        {a.decision_note && <p className="mt-2 text-[15px] font-semibold">Cevap: {a.decision_note}</p>}
+                                    </div>
+                                    {['open', 'in_review'].includes(a.status) && !isActing && (
+                                        <div className="flex flex-wrap gap-2 shrink-0">
+                                            {(a.target?.path || a.user_id) && <LinkButton href={`#/${a.target?.path || `kisiler/${a.user_id}`}`}>Aç ve bak</LinkButton>}
+                                            <Button variant="primary" onClick={() => setActing({ id: a.id, decision: 'overturned' })}>Haklı, kabul et</Button>
+                                            <Button variant="danger" onClick={() => setActing({ id: a.id, decision: 'upheld' })}>Reddet</Button>
+                                        </div>
+                                    )}
+                                </div>
+                                {isActing && (
+                                    <ReasonBox
+                                        danger={acting.decision === 'upheld'}
+                                        title={acting.decision === 'upheld' ? 'İtiraz neden reddediliyor?' : 'İtiraz kabul ediliyor'}
+                                        note={`Yazdığın cevap kişiye aynen gider.${acting.decision === 'overturned' ? ' Kararı geri almak için ilgili kursun ya da kişinin sayfasına git.' : ''}`}
+                                        confirmLabel={acting.decision === 'upheld' ? 'İtirazı reddet' : 'İtirazı kabul et'}
+                                        onCancel={() => setActing(null)}
+                                        onConfirm={async note => { await staffApi.decideAppeal(a.id, acting.decision, note); toast.success('Cevap gönderildi'); setActing(null); reload(); refreshCounts(); }}
+                                    />
                                 )}
-                            </Card>
+                            </div>
                         );
                     })}
-                </div>
+                </Rows>
             )}
-        </div>
+        </>
     );
 };
 

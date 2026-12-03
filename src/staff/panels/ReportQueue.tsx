@@ -1,141 +1,79 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { toast } from 'sonner';
 import { staffApi } from '../staffApi';
-import { Card, Empty, Loading, ErrorBox, Tag, Button, Tabs, ReasonBox, formatDate } from '../ui';
+import { ago, useFilters, useLoad, usePanel } from '../panel';
+import { Button, Empty, ErrorBox, LinkButton, Loading, ReasonBox, Rows, Tabs, Tag } from '../ui';
+import { TargetBox } from './shared';
 
 const TABS = [
     { value: 'open', label: 'Açık' },
-    { value: 'in_review', label: 'İncelemede' },
-    { value: 'actioned', label: 'İşlem yapıldı' },
-    { value: 'dismissed', label: 'Reddedildi' },
+    { value: 'in_review', label: 'İncelenen' },
+    { value: 'actioned', label: 'İşlem yapılan' },
+    { value: 'dismissed', label: 'Reddedilen' },
 ];
 
-const CATEGORY_LABEL: Record<string, string> = {
-    spam: 'Spam', harassment: 'Taciz', copyright: 'Telif',
+const CATEGORY: Record<string, string> = {
+    spam: 'İstenmeyen içerik', harassment: 'Taciz', copyright: 'Telif',
     misleading: 'Yanıltıcı', sexual: 'Cinsel içerik', violence: 'Şiddet', other: 'Diğer',
 };
-
-const TARGET_LABEL: Record<string, string> = {
-    course: 'Kurs', lesson: 'Ders', review: 'Değerlendirme',
-    question: 'Soru', answer: 'Cevap', message: 'Mesaj', user: 'Kullanıcı',
+const TARGET: Record<string, string> = {
+    course: 'Kurs', lesson: 'Ders', review: 'Yorum', question: 'Soru', answer: 'Cevap', message: 'Mesaj', user: 'Kişi',
 };
 
-/**
- * Şikâyet kuyruğu.
- *
- * Karar iki seçenekli tutuldu: işlem yapıldı ya da reddedildi. Ara durumlar
- * ("belki", "sonra bakılacak") kuyruğu şişiriyor ve hiçbir zaman
- * boşalmıyordu; şikâyeti kapatmak, ilgili içeriğe ayrı bir işlem uygulamaya
- * engel değil.
- */
+/** Şikâyetler. Karar iki seçenekli: işlem yapıldı ya da reddedildi. */
 const ReportQueue: React.FC = () => {
-    const [status, setStatus] = useState('open');
-    const [items, setItems] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    const { refreshCounts } = usePanel();
+    const [f, setF] = useFilters({ durum: 'open' });
+    const { data, error, reload } = useLoad(() => staffApi.reports(f.durum), [f.durum]);
     const [acting, setActing] = useState<{ id: number; action: string } | null>(null);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await staffApi.reports(status);
-            setItems(data.items);
-        } catch (e: any) {
-            setError(e.message);
-        } finally {
-            setLoading(false);
-        }
-    }, [status]);
-
-    useEffect(() => { load(); }, [load]);
-
-    const targetLink = (r: any) => {
-        if (r.target_type === 'course') return `https://edurce.com/course/${r.target_id}`;
-        if (r.target_type === 'user') return `https://edurce.com/user/${r.target_id}`;
-        return null;
-    };
-
     return (
-        <div>
-            <Tabs value={status} onChange={setStatus} options={TABS} />
-            {error && <ErrorBox message={error} />}
-            {loading ? <Loading /> : items.length === 0 ? (
-                <Empty text="Bu durumda şikâyet yok." />
-            ) : (
-                <div className="space-y-2">
-                    {items.map(report => {
-                        const link = targetLink(report);
-                        const isActing = acting?.id === report.id;
+        <>
+            <Tabs value={f.durum} onChange={durum => setF({ durum })} options={TABS} />
+            {error && <ErrorBox message={error} onRetry={reload} />}
+            {!data ? (!error && <Loading />) : data.items.length === 0 ? <Empty text={f.durum === 'open' ? 'Açık şikâyet yok' : 'Burada şikâyet yok'} /> : (
+                <Rows>
+                    {data.items.map((r: any) => {
+                        const isActing = acting?.id === r.id;
+                        const open = ['open', 'in_review'].includes(r.status);
                         return (
-                            <Card key={report.id} className="p-4">
-                                <div className="flex items-center gap-2.5 flex-wrap">
-                                    <Tag tone="warn">{CATEGORY_LABEL[report.category] || report.category}</Tag>
-                                    <span className="text-[14px] font-semibold text-slate-900">
-                                        {TARGET_LABEL[report.target_type] || report.target_type} #{report.target_id}
-                                    </span>
-                                    <span className="text-[12px] text-slate-400 tabular-nums">
-                                        {formatDate(report.created_at)}
-                                    </span>
-                                </div>
-
-                                {report.detail && (
-                                    <p className="text-[13.5px] text-slate-700 leading-relaxed mt-2.5 whitespace-pre-line">
-                                        {report.detail}
-                                    </p>
-                                )}
-
-                                <p className="text-[12.5px] text-slate-500 mt-2">
-                                    Bildiren: {report.reporter_name || 'anonim'}
-                                </p>
-
-                                {report.resolution && (
-                                    <p className="text-[12.5px] text-slate-600 mt-2 pl-2.5">
-                                        {report.resolution}
-                                    </p>
-                                )}
-
-                                {['open', 'in_review'].includes(report.status) && (
-                                    isActing ? (
-                                        <ReasonBox
-                                            title={acting.action === 'actioned'
-                                                ? 'Ne yapıldı? — kayda geçecek'
-                                                : 'Neden işlem yapılmadı? — kayda geçecek'}
-                                            confirmLabel={acting.action === 'actioned' ? 'İşlem yapıldı olarak kapat' : 'Reddet'}
-                                            danger={acting.action === 'actioned'}
-                                            onCancel={() => setActing(null)}
-                                            onConfirm={async (note) => {
-                                                await staffApi.resolveReport(report.id, acting.action, note);
-                                                setActing(null);
-                                                load();
-                                            }}
-                                        />
-                                    ) : (
-                                        <div className="flex flex-wrap gap-2 mt-4">
-                                            <Button variant="primary" onClick={() => setActing({ id: report.id, action: 'actioned' })}>
-                                                İşlem yapıldı
-                                            </Button>
-                                            <Button onClick={() => setActing({ id: report.id, action: 'dismissed' })}>
-                                                Reddet
-                                            </Button>
-                                            {link && (
-                                                <a
-                                                    href={link}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="h-9 px-3.5 leading-9  text-[13px] font-semibold text-slate-700 bg-[#F5F6F8]"
-                                                >
-                                                    İçeriği aç
-                                                </a>
-                                            )}
+                            <div key={r.id} className="bg-white px-5 sm:px-6 py-5">
+                                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                                    <div className="min-w-0">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Tag tone="warn">{CATEGORY[r.category] || r.category}</Tag>
+                                            <span className="text-[16px] font-extrabold">{TARGET[r.target_type] || r.target_type} şikâyet edildi</span>
+                                            <span className="text-[14px] text-[#5B6570]">{ago(r.created_at)}</span>
                                         </div>
-                                    )
+                                        <p className="mt-2.5 text-[15.5px] leading-relaxed whitespace-pre-line max-w-[75ch]">{r.detail || 'Açıklama yazılmamış.'}</p>
+                                        <p className="mt-1 text-[14px] text-[#5B6570]">Bildiren: {r.reporter_name || 'isimsiz'}</p>
+                                        <TargetBox label="Şikâyet edilen" target={r.target} />
+                                        {r.resolution && <p className="mt-2 text-[15px] font-semibold">Sonuç: {r.resolution}</p>}
+                                    </div>
+                                    {open && !isActing && (
+                                        <div className="flex flex-wrap gap-2 shrink-0">
+                                            {r.target?.path && <LinkButton href={`#/${r.target.path}`}>Aç ve bak</LinkButton>}
+                                            <Button variant="primary" onClick={() => setActing({ id: r.id, action: 'actioned' })}>İşlem yaptım</Button>
+                                            <Button onClick={() => setActing({ id: r.id, action: 'dismissed' })}>Haklı değil</Button>
+                                        </div>
+                                    )}
+                                </div>
+                                {isActing && (
+                                    <ReasonBox
+                                        title={acting.action === 'actioned' ? 'Ne yaptın?' : 'Neden işlem yapmıyorsun?'}
+                                        note="Kayda geçer, sonra dönüp bakabilirsin."
+                                        confirmLabel="Şikâyeti kapat"
+                                        suggestions={acting.action === 'actioned' ? ['İçerik kaldırıldı.', 'Kişi uyarıldı.', 'Hesap askıya alındı.'] : ['Kurala aykırı bir durum yok.', 'Aynı şikâyet daha önce incelendi.']}
+                                        onCancel={() => setActing(null)}
+                                        onConfirm={async note => { await staffApi.resolveReport(r.id, acting.action, note); toast.success('Şikâyet kapatıldı'); setActing(null); reload(); refreshCounts(); }}
+                                    />
                                 )}
-                            </Card>
+                            </div>
                         );
                     })}
-                </div>
+                </Rows>
             )}
-        </div>
+        </>
     );
 };
 

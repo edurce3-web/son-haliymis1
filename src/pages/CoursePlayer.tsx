@@ -270,8 +270,8 @@ const CoursePlayer = () => {
     const { user } = useAuth();
     const [isClaimingCertificate, setIsClaimingCertificate] = useState(false);
     const canvasRef = React.useRef<HTMLCanvasElement>(null);
-    const [watchTimeSeconds, setWatchTimeSeconds] = useState(0);
-    const watchTimeRef = React.useRef(0);
+    /** Son oynatma konumu ve sunucuya henüz yazılmamış izleme süresi. */
+    const watched = React.useRef<{ lessonId: number | null; last: number; seconds: number }>({ lessonId: null, last: 0, seconds: 0 });
 
     const reviewMutation = useMutation({
         mutationFn: (data: { rating: number; comment?: string }) => reviewsAPI.addReview(Number(id), data),
@@ -415,20 +415,33 @@ const CoursePlayer = () => {
         }
     });
 
-    // Track Watch Time
+    /*
+     * İzleme süresi.
+     *
+     * Yalnız video gerçekten oynarken sayılır; duraklatılmış ya da açık
+     * unutulmuş sayfa sayılmaz, ileri sarılan kısım da. On saniyede bir ve
+     * ders değişince sunucuya yazılır, sunucu üstüne ekler.
+     */
+    const saveWatched = React.useCallback(() => {
+        const { lessonId, seconds } = watched.current;
+        const whole = Math.floor(seconds);
+        if (!lessonId || whole < 1) return;
+        watched.current.seconds = seconds - whole;
+        progressAPI.saveWatchTime(Number(id), lessonId, whole).catch(() => { });
+    }, [id]);
+
+    const handleTimeUpdate = React.useCallback((time: number) => {
+        const step = time - watched.current.last;
+        watched.current.last = time;
+        if (step <= 0 || step > 3) return; // geri ya da ileri sarma
+        watched.current.seconds += step;
+        if (watched.current.seconds >= 10) saveWatched();
+    }, [saveWatched]);
+
     useEffect(() => {
-        let interval: NodeJS.Timeout;
-        if (activeLessonId) {
-            watchTimeRef.current = 0;
-            interval = setInterval(() => {
-                watchTimeRef.current += 10;
-                setWatchTimeSeconds(watchTimeRef.current);
-                // Backend'e her 10 saniyede bir o 10 saniyelik ilerlemeyi gönder (backend üzerine ekleyecek)
-                progressAPI.saveWatchTime(Number(id), activeLessonId, 10).catch(() => { });
-            }, 10000); // Check every 10 seconds locally to be efficient
-        }
-        return () => clearInterval(interval);
-    }, [activeLessonId, id]);
+        watched.current = { lessonId: activeLessonId, last: 0, seconds: 0 };
+        return saveWatched;
+    }, [activeLessonId, saveWatched]);
 
     // Set initial active lesson
     useEffect(() => {
@@ -436,7 +449,7 @@ const CoursePlayer = () => {
             let firstLesson = null;
             for (const section of content.structure) {
                 if (section.lessons.length > 0) {
-                    const uncompleted = section.lessons.find((l: any) => !l.is_completed);
+                    const uncompleted = section.lessons.find((l: any) => !l.is_completed && !l.is_taken_down);
                     firstLesson = uncompleted || section.lessons[0];
                     break;
                 }
@@ -506,8 +519,11 @@ const CoursePlayer = () => {
         .flatMap((s: any) => s.lessons)
         .find((l: any) => l.lesson_id === activeLessonId);
 
+    /** Moderasyonun kapattığı ders: başlığı görünür, videosu verilmez. */
+    const isClosed = Boolean(activeLesson?.is_taken_down);
+
     const handleLessonComplete = () => {
-        if (activeLessonId && !activeLesson?.is_archived) {
+        if (activeLessonId && !activeLesson?.is_archived && !isClosed) {
             completeMutation.mutate(activeLessonId);
         }
     };
@@ -538,8 +554,8 @@ const CoursePlayer = () => {
         ? allLessons[activeIndex + 1]
         : null;
 
-    // Eğitmenin kaldırdığı dersler izlenebilir ama ilerlemeye sayılmaz
-    const countedLessons = allLessons.filter((l: any) => !l.is_archived);
+    // Eğitmenin kaldırdığı dersler izlenebilir ama ilerlemeye sayılmaz; kapalı dersler de sayılmaz
+    const countedLessons = allLessons.filter((l: any) => !l.is_archived && !l.is_taken_down);
     const completedCount = countedLessons.filter((l: any) => l.is_completed).length;
     const totalCount = countedLessons.length;
     const progressPercent = Math.round((completedCount / (totalCount || 1)) * 100);
@@ -701,6 +717,7 @@ const CoursePlayer = () => {
                                 videoType={videoType}
                                 poster={content.course.image_path}
                                 onEnded={handleVideoEnded}
+                                onTimeUpdate={handleTimeUpdate}
                                 onRefresh={() => queryClient.refetchQueries({ queryKey: ['course-player', id] })}
                                 title={activeLesson.title}
                             />
@@ -712,10 +729,10 @@ const CoursePlayer = () => {
                                 </div>
                                 <div className="text-center space-y-2">
                                     <p className="font-semibold text-xl text-slate-100">
-                                        {activeLesson ? 'Medya Bulunamadı' : 'Derse Hazırsınız'}
+                                        {isClosed ? 'Bu ders şu an kapalı' : activeLesson ? 'Medya Bulunamadı' : 'Derse Hazırsınız'}
                                     </p>
                                     <p className="text-sm text-brand-300">
-                                        {!activeLesson ? 'Yan panelden bir ders seçerek başlayın' : 'Bu ders için henüz bir video eklenmemiş.'}
+                                        {isClosed ? 'Edurce bu dersi geçici olarak kapattı. Diğer derslere devam edebilirsin.' : !activeLesson ? 'Yan panelden bir ders seçerek başlayın' : 'Bu ders için henüz bir video eklenmemiş.'}
                                     </p>
                                 </div>
                             </div>
@@ -741,7 +758,7 @@ const CoursePlayer = () => {
                                     </h2>
                                 </div>
 
-                                {!activeLesson?.is_archived && <Button
+                                {!activeLesson?.is_archived && !isClosed && <Button
                                     onClick={handleLessonComplete}
                                     disabled={activeLesson?.is_completed || completeMutation.isPending}
                                     size="lg"
@@ -1146,7 +1163,7 @@ const CoursePlayer = () => {
                                                                 ) : (
                                                                     <FileText className="w-3 h-3 text-slate-500" />
                                                                 )}
-                                                                <span className="text-xs text-slate-500">{formatDuration(lesson.duration_seconds || lesson.duration_minutes || 0)}</span>
+                                                                <span className="text-xs text-slate-500">{lesson.is_taken_down ? 'Şu an kapalı' : formatDuration(lesson.duration_seconds || lesson.duration_minutes || 0)}</span>
                                                                 {lesson.video_type === 'hls' && (
                                                                     <span className="text-[8px] px-1.5  bg-slate-800 text-slate-400 font-bold tracking-wider">HD</span>
                                                                 )}

@@ -125,7 +125,7 @@ const App = () => (
                   <Route
                     path={`/${STAFF_PATH}/*`}
                     element={
-                      <Suspense fallback={<div className="min-h-screen bg-slate-950" />}>
+                      <Suspense fallback={<div className="min-h-screen bg-[#F1F3F5]" />}>
                         <StaffPortal />
                       </Suspense>
                     }

@@ -365,8 +365,10 @@ export const profileAPI = {
 export const enrollmentAPI = {
   getEnrollments: () => apiRequest('/enrollments'),
 
-  enrollInCourse: (courseId: number) => apiRequest(`/courses/${courseId}/enroll`, {
+  /** Ücretsiz kayıt. Kupon fiyatı sıfıra indirdiyse kodu da gönderilir; sunucu doğrular. */
+  enrollInCourse: (courseId: number, couponCode?: string) => apiRequest(`/courses/${courseId}/enroll`, {
     method: 'POST',
+    body: JSON.stringify(couponCode ? { couponCode } : {}),
   }),
 };
 

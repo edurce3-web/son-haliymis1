@@ -1,153 +1,73 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { toast } from 'sonner';
 import { staffApi, PERMISSIONS as P } from '../staffApi';
-import type { StaffUser } from '../StaffPortal';
-import { Card, Empty, Loading, ErrorBox, Tag, Button, Tabs, ReasonBox, formatDate } from '../ui';
+import { ago, useFilters, useLoad, usePanel } from '../panel';
+import { Button, Empty, ErrorBox, LinkButton, Loading, ReasonBox, Rows, Tabs, Tag } from '../ui';
+import { TargetBox } from './shared';
 
 const TABS = [
     { value: 'received', label: 'Yeni' },
-    { value: 'in_review', label: 'İncelemede' },
+    { value: 'in_review', label: 'İncelenen' },
     { value: 'content_removed', label: 'İçerik kaldırıldı' },
-    { value: 'rejected', label: 'Reddedildi' },
+    { value: 'rejected', label: 'Reddedilen' },
     { value: 'counter_claimed', label: 'Karşı bildirim' },
 ];
+const TARGET: Record<string, string> = { course: 'Kurs', lesson: 'Ders', book: 'Kitap', resource: 'Kaynak' };
 
-const TARGET_LABEL: Record<string, string> = {
-    course: 'Kurs', lesson: 'Ders', book: 'Kitap', resource: 'Kaynak',
-};
-
-/**
- * Telif hakkı bildirimleri.
- *
- * "İçerik kaldırıldı" seçildiğinde sunucu ilgili kursu ya da dersi gerçekten
- * yayından çekiyor. Bildirimin durumunu değiştirip içeriği yayında bırakmak,
- * kayıtta çözülmüş ama gerçekte çözülmemiş bir dosya bırakırdı.
- */
-const DmcaQueue: React.FC<{ staff: StaffUser }> = ({ staff }) => {
-    const [status, setStatus] = useState('received');
-    const [items, setItems] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+/** Telif bildirimleri. "İçeriği kaldır" seçilince kurs ya da ders gerçekten yayından kalkar. */
+const DmcaQueue: React.FC = () => {
+    const { can, refreshCounts } = usePanel();
+    const [f, setF] = useFilters({ durum: 'received' });
+    const { data, error, reload } = useLoad(() => staffApi.dmca(f.durum), [f.durum]);
     const [acting, setActing] = useState<{ id: number; next: string } | null>(null);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            const data = await staffApi.dmca(status);
-            setItems(data.items);
-        } catch (e: any) {
-            setError(e.message);
-        } finally {
-            setLoading(false);
-        }
-    }, [status]);
-
-    useEffect(() => { load(); }, [load]);
-
-    const canRemove = staff.permissions.includes(P.CONTENT_TAKEDOWN);
-
     return (
-        <div>
-            <Tabs value={status} onChange={setStatus} options={TABS} />
-            {error && <ErrorBox message={error} />}
-            {loading ? <Loading /> : items.length === 0 ? (
-                <Empty text="Bu durumda bildirim yok." />
-            ) : (
-                <div className="space-y-2">
-                    {items.map(notice => {
-                        const isActing = acting?.id === notice.id;
+        <>
+            <Tabs value={f.durum} onChange={durum => setF({ durum })} options={TABS} />
+            {error && <ErrorBox message={error} onRetry={reload} />}
+            {!data ? (!error && <Loading />) : data.items.length === 0 ? <Empty text={f.durum === 'received' ? 'Yeni telif bildirimi yok' : 'Burada bildirim yok'} /> : (
+                <Rows>
+                    {data.items.map((n: any) => {
+                        const isActing = acting?.id === n.id;
+                        const open = ['received', 'in_review'].includes(n.status);
                         return (
-                            <Card key={notice.id} className="p-4">
-                                <div className="flex items-center gap-2.5 flex-wrap">
-                                    <span className="text-[14px] font-semibold text-slate-900">
-                                        DMCA-{notice.id}
-                                    </span>
-                                    <Tag tone="warn">{TARGET_LABEL[notice.target_type] || notice.target_type}</Tag>
-                                    {notice.target_id && (
-                                        <span className="text-[13px] text-slate-500">#{notice.target_id}</span>
-                                    )}
-                                    <span className="text-[12px] text-slate-400 tabular-nums">
-                                        {formatDate(notice.created_at)}
-                                    </span>
+                            <div key={n.id} className="bg-white px-5 sm:px-6 py-5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Tag tone="warn">{TARGET[n.target_type] || n.target_type}</Tag>
+                                    <span className="text-[16px] font-extrabold">{n.claimant_name}{n.claimant_org ? `, ${n.claimant_org}` : ''}</span>
+                                    <span className="text-[14px] text-[#5B6570]">{n.claimant_email}, DMCA-{n.id}, {ago(n.created_at)}</span>
                                 </div>
+                                <p className="mt-2.5 text-[15.5px] leading-relaxed whitespace-pre-line max-w-[75ch]">{n.work_description}</p>
+                                {n.target_url && <a href={n.target_url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-[15px] font-bold text-[#16613A] hover:underline underline-offset-4 break-all">{n.target_url}</a>}
+                                <TargetBox label="Bildirilen" target={n.target} />
+                                {n.action_note && <p className="mt-2 text-[15px] font-semibold">Karar notu: {n.action_note}</p>}
 
-                                <dl className="grid grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 mt-3">
-                                    <Meta label="Hak sahibi" value={notice.claimant_name} />
-                                    <Meta label="E-posta" value={notice.claimant_email} />
-                                    <Meta label="Kurum" value={notice.claimant_org || '—'} />
-                                </dl>
-
-                                {notice.target_url && (
-                                    <a
-                                        href={notice.target_url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-block text-[13px] text-sky-700 hover:underline mt-2 break-all"
-                                    >
-                                        {notice.target_url}
-                                    </a>
+                                {open && !isActing && (
+                                    <div className="mt-4 flex flex-wrap gap-2">
+                                        {n.target?.path && <LinkButton href={`#/${n.target.path}`}>Aç ve bak</LinkButton>}
+                                        {can(P.CONTENT_TAKEDOWN) && <Button variant="danger" onClick={() => setActing({ id: n.id, next: 'content_removed' })}>İçeriği kaldır</Button>}
+                                        <Button onClick={() => setActing({ id: n.id, next: 'rejected' })}>Bildirimi reddet</Button>
+                                        {n.status === 'received' && <Button onClick={() => setActing({ id: n.id, next: 'in_review' })}>İncelemeye al</Button>}
+                                    </div>
                                 )}
-
-                                <p className="text-[13.5px] text-slate-700 leading-relaxed mt-3 whitespace-pre-line max-h-40 overflow-y-auto">
-                                    {notice.work_description}
-                                </p>
-
-                                {notice.action_note && (
-                                    <p className="text-[12.5px] text-slate-600 mt-3 pl-2.5">
-                                        {notice.action_note}
-                                    </p>
+                                {isActing && (
+                                    <ReasonBox
+                                        danger={acting.next === 'content_removed'}
+                                        title={acting.next === 'content_removed' ? 'İçerik yayından kaldırılsın mı?' : acting.next === 'rejected' ? 'Bildirim neden reddediliyor?' : 'İncelemeye alınsın mı?'}
+                                        note={acting.next === 'content_removed' ? 'Kurs ya da ders hemen yayından kalkar. Kurs kaldırılırsa eğitmene mail gider.' : 'Notun dosyaya işlenir.'}
+                                        confirmLabel={acting.next === 'content_removed' ? 'İçeriği kaldır' : acting.next === 'rejected' ? 'Reddet' : 'İncelemeye al'}
+                                        minLength={acting.next === 'in_review' ? 0 : 10}
+                                        onCancel={() => setActing(null)}
+                                        onConfirm={async note => { await staffApi.resolveDmca(n.id, acting.next, note); toast.success('Karar kaydedildi'); setActing(null); reload(); refreshCounts(); }}
+                                    />
                                 )}
-
-                                {['received', 'in_review'].includes(notice.status) && (
-                                    isActing ? (
-                                        <ReasonBox
-                                            title="Karar notu — dosyaya işlenecek"
-                                            confirmLabel={
-                                                acting.next === 'content_removed' ? 'İçeriği kaldır'
-                                                    : acting.next === 'rejected' ? 'Bildirimi reddet'
-                                                        : 'İncelemeye al'
-                                            }
-                                            minLength={acting.next === 'in_review' ? 0 : 10}
-                                            danger={acting.next === 'content_removed'}
-                                            onCancel={() => setActing(null)}
-                                            onConfirm={async (note) => {
-                                                await staffApi.resolveDmca(notice.id, acting.next, note);
-                                                setActing(null);
-                                                load();
-                                            }}
-                                        />
-                                    ) : (
-                                        <div className="flex flex-wrap gap-2 mt-4">
-                                            {canRemove && (
-                                                <Button variant="danger" onClick={() => setActing({ id: notice.id, next: 'content_removed' })}>
-                                                    İçeriği kaldır
-                                                </Button>
-                                            )}
-                                            <Button onClick={() => setActing({ id: notice.id, next: 'rejected' })}>
-                                                Reddet
-                                            </Button>
-                                            {notice.status === 'received' && (
-                                                <Button onClick={() => setActing({ id: notice.id, next: 'in_review' })}>
-                                                    İncelemeye al
-                                                </Button>
-                                            )}
-                                        </div>
-                                    )
-                                )}
-                            </Card>
+                            </div>
                         );
                     })}
-                </div>
+                </Rows>
             )}
-        </div>
+        </>
     );
 };
-
-const Meta: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-    <div className="min-w-0">
-        <dt className="text-[11.5px] font-bold uppercase tracking-wider text-slate-500">{label}</dt>
-        <dd className="text-[13px] text-slate-800 mt-0.5 truncate">{value}</dd>
-    </div>
-);
 
 export default DmcaQueue;

@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 // @ts-ignore — paketin tip tanımları yok, yalnızca toCanvas kullanılıyor
 import QRCode from 'qrcode';
+import { cn } from '@/lib/utils';
 import { staffApi, staffToken, StaffApiError } from './staffApi';
-import type { StaffUser } from './StaffPortal';
+import type { StaffUser } from './panel';
+import { Button, Field, inputClass } from './ui';
 
 /**
  * Panel girişi — iki adım.
@@ -10,13 +12,6 @@ import type { StaffUser } from './StaffPortal';
  * 1. E-posta + parola sunucuya gider ve orada doğrulanır. Sunucu, kodun mu
  *    yoksa ilk kurulumun mu gerektiğini söyler.
  * 2. Kurulum gerekiyorsa QR kodu, gerekmiyorsa doğrudan kod alanı çıkar.
- *
- * Önceki sürümde ikinci ekrana geçiş tamamen tarayıcıdaydı ve sunucuya hiç
- * sorulmuyordu; parolanın doğru olup olmadığını sızdırmamak içindi. Ama o
- * durumda ilk giriş kilitleniyordu: kullanıcının henüz kodu yok, kod
- * girilmeden istek de gönderilemiyor, dolayısıyla QR hiç görünmüyordu.
- * Parolanın doğrulandığını göstermek, iki adımlı doğrulama kullanan her
- * sistemin yaptığı şey; asıl koruma zaten ikinci adımda.
  */
 type Screen = 'credentials' | 'code' | 'setup';
 
@@ -33,33 +28,20 @@ const StaffLogin: React.FC<{ onAuthenticated: (staff: StaffUser) => void }> = ({
     const qrRef = useRef<HTMLCanvasElement>(null);
     const codeRef = useRef<HTMLInputElement>(null);
 
-    // Kare kod, kurulum bilgisi geldiğinde çiziliyor. Sunucudan gelen otpauth
-    // adresi hem gizli anahtarı hem hesap adını taşıyor.
     useEffect(() => {
         if (screen !== 'setup' || !setup || !qrRef.current) return;
-        QRCode.toCanvas(qrRef.current, setup.otpauthUrl, { width: 190, margin: 1 })
+        QRCode.toCanvas(qrRef.current, setup.otpauthUrl, { width: 200, margin: 1 })
             .catch(() => { /* çizilemezse elle girilecek anahtar zaten altta */ });
     }, [screen, setup]);
 
-    useEffect(() => {
-        if (screen !== 'credentials') codeRef.current?.focus();
-    }, [screen]);
+    useEffect(() => { if (screen !== 'credentials') codeRef.current?.focus(); }, [screen]);
 
-    const field =
-        'w-full h-11 px-3.5  bg-slate-800 text-slate-100 text-[14.5px] '
-        + 'placeholder:text-slate-500 focus:outline-none transition-colors';
-
-    const readError = (err: unknown) =>
-        err instanceof StaffApiError
-            ? (err.code === 'NETWORK_BLOCKED' ? 'Bu ağdan erişim yok.' : err.message)
-            : 'Bağlantı kurulamadı';
+    const readError = (err: unknown) => err instanceof StaffApiError ? err.message : 'Sunucuya ulaşılamadı';
 
     /** 1. adım — parolayı doğrulat, sonraki ekranı sunucu belirlesin. */
     const submitCredentials = async (e: React.FormEvent) => {
         e.preventDefault();
-        setBusy(true);
-        setError(null);
-        setNotice(null);
+        setBusy(true); setError(null); setNotice(null);
         try {
             const data = await staffApi.beginLogin(email, password);
             if (data.needsTotpSetup) {
@@ -69,199 +51,98 @@ const StaffLogin: React.FC<{ onAuthenticated: (staff: StaffUser) => void }> = ({
                 setScreen('code');
             }
             setCode('');
-        } catch (err) {
-            setError(readError(err));
-        } finally {
-            setBusy(false);
-        }
+        } catch (err) { setError(readError(err)); } finally { setBusy(false); }
     };
 
-    const back = () => {
-        setScreen('credentials');
-        setCode('');
-        setSetup(null);
-        setError(null);
-        setNotice(null);
-    };
+    const back = () => { setScreen('credentials'); setCode(''); setSetup(null); setError(null); setNotice(null); };
 
     const submitCode = async (e: React.FormEvent) => {
         e.preventDefault();
-        setBusy(true);
-        setError(null);
+        setBusy(true); setError(null);
         try {
             if (screen === 'setup') {
                 await staffApi.confirmTotp(email, password, code);
-                setSetup(null);
-                setCode('');
-                setScreen('code');
-                setNotice('Kurulum tamam. Uygulamadaki güncel kodu girin.');
+                setSetup(null); setCode(''); setScreen('code');
+                setNotice('Kurulum tamam. Şimdi uygulamadaki yeni kodu yaz.');
                 return;
             }
-
             const data = await staffApi.login(email, password, code);
             staffToken.set(data.token);
             onAuthenticated(data.staff);
-        } catch (err) {
-            setError(readError(err));
-            setCode('');
-        } finally {
-            setBusy(false);
-        }
+        } catch (err) { setError(readError(err)); setCode(''); } finally { setBusy(false); }
     };
 
+    const title = screen === 'credentials' ? 'Moderasyon paneli' : screen === 'setup' ? 'Telefonunu bağla' : 'Doğrulama kodu';
+
     return (
-        <div className="min-h-screen bg-slate-950 flex items-center justify-center px-5 py-12">
-            <div className="w-full max-w-sm">
-                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-600">Edurce</p>
-                <h1 className="text-[22px] font-bold text-white mt-1.5">Moderasyon paneli</h1>
-                <span className="block w-10 h-0.5 bg-slate-700 mt-4 mb-7" />
+        <div className="min-h-screen bg-[#B2F0C8] font-jakarta text-[#0A2A1A] flex items-center justify-center px-4 py-10">
+            <div className="w-full max-w-[440px] bg-white px-7 sm:px-10 py-10">
+                <img src="/logo-wordmark.png" alt="Edurce" className="h-8 w-auto" />
+                <h1 className="mt-7 text-[32px] leading-[1.1] font-extrabold tracking-[-0.03em]">{title}</h1>
 
-                {/* ── 1. ekran: e-posta ve parola ───────────────────────── */}
                 {screen === 'credentials' && (
-                    <form onSubmit={submitCredentials} className="space-y-3.5">
-                        <p className="text-[13px] text-slate-400 leading-relaxed">
-                            Edurce hesabınızın e-posta ve parolasıyla girin.
-                        </p>
-                        <input
-                            type="email"
-                            value={email}
-                            onChange={e => setEmail(e.target.value)}
-                            placeholder="E-posta"
-                            autoComplete="username"
-                            required
-                            autoFocus
-                            className={field}
-                        />
-                        <input
-                            type="password"
-                            value={password}
-                            onChange={e => setPassword(e.target.value)}
-                            placeholder="Parola"
-                            autoComplete="current-password"
-                            required
-                            className={field}
-                        />
-
-                        {error && (
-                            <p className="text-[13px] text-amber-400 leading-relaxed">{error}</p>
-                        )}
-
-                        <button
-                            type="submit"
-                            disabled={busy}
-                            className="w-full h-11  bg-white text-slate-900 text-[14.5px] font-semibold hover:bg-slate-200 transition-colors disabled:opacity-40"
-                        >
-                            {busy ? '…' : 'Devam et'}
-                        </button>
+                    <form onSubmit={submitCredentials} className="mt-3 space-y-4">
+                        <p className="text-[15px] text-[#4B5563]">Edurce hesabının e-postası ve parolasıyla gir.</p>
+                        <Field label="E-posta"><input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" required autoFocus className={inputClass} /></Field>
+                        <Field label="Parola"><input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required className={inputClass} /></Field>
+                        <Message error={error} notice={notice} />
+                        <Button type="submit" variant="primary" disabled={busy} className="w-full h-12 text-[15.5px]">{busy ? 'Bakılıyor' : 'Devam et'}</Button>
                     </form>
                 )}
 
-                {/* ── 2. ekran: ilk kurulum (QR) ────────────────────────── */}
                 {screen === 'setup' && setup && (
-                    <form onSubmit={submitCode} className="space-y-4">
-                        <div className=" bg-slate-900 p-4">
-                            <p className="text-[13px] font-semibold text-white">
-                                İlk kurulum — telefonunuzu bağlayın
-                            </p>
-                            <ol className="text-[12.5px] text-slate-400 leading-relaxed mt-2.5 space-y-1 list-decimal list-inside">
-                                <li>Telefonunuza <strong className="text-slate-300">Google Authenticator</strong> uygulamasını indirin</li>
-                                <li>Uygulamada <strong className="text-slate-300">+</strong> → “QR kodunu tara”</li>
-                                <li>Aşağıdaki kareyi okutun</li>
-                            </ol>
-
-                            <div className="flex justify-center my-4">
-                                <canvas ref={qrRef} className=" bg-white p-2" />
-                            </div>
-
-                            <p className="text-[12px] text-slate-500 mb-1.5">
-                                Kamera çalışmıyorsa uygulamada “Kurulum anahtarını gir” deyin.
-                                Hesap adı: <strong className="text-slate-400">Edurce</strong>, tür:
-                                <strong className="text-slate-400"> Zamana dayalı</strong>. Anahtar:
-                            </p>
-                            <code className="block px-3 py-2.5  bg-slate-950 text-[12.5px] font-mono tracking-[0.1em] text-emerald-400 break-all select-all">
-                                {setup.secret}
-                            </code>
+                    <form onSubmit={submitCode} className="mt-3 space-y-5">
+                        <ol className="space-y-1.5 text-[15px] text-[#374151] list-decimal pl-5">
+                            <li>Telefonuna <b>Google Authenticator</b> uygulamasını indir.</li>
+                            <li>Uygulamada artıya bas, "QR kodunu tara"yı seç.</li>
+                            <li>Aşağıdaki kareyi okut.</li>
+                        </ol>
+                        <div className="bg-[#F1F3F5] p-5 text-center">
+                            <canvas ref={qrRef} className="inline-block bg-white" />
+                            <p className="mt-3 text-[14px] text-[#4B5563]">Kare okunmazsa uygulamada "Kurulum anahtarını gir" de. Hesap adı <b>Edurce</b>, tür <b>zamana dayalı</b>, anahtar:</p>
+                            <code className="mt-2 block text-[14px] font-mono tracking-[0.08em] break-all select-all">{setup.secret}</code>
                         </div>
-
-                        <p className="text-[13px] text-slate-400 leading-relaxed">
-                            Uygulamanın gösterdiği 6 haneli sayıyı yazın.
-                        </p>
-
-                        <CodeInput inputRef={codeRef} value={code} onChange={setCode} className={field} />
-
-                        {error && <p className="text-[13px] text-amber-400 leading-relaxed">{error}</p>}
-
-                        <button
-                            type="submit"
-                            disabled={busy || code.length !== 6}
-                            className="w-full h-11  bg-white text-slate-900 text-[14.5px] font-semibold hover:bg-slate-200 transition-colors disabled:opacity-40"
-                        >
-                            {busy ? '…' : 'Kurulumu tamamla'}
-                        </button>
-
-                        <BackButton onClick={back} />
+                        <CodeInput inputRef={codeRef} value={code} onChange={setCode} />
+                        <Message error={error} notice={notice} />
+                        <Button type="submit" variant="primary" disabled={busy || code.length !== 6} className="w-full h-12 text-[15.5px]">{busy ? 'Bakılıyor' : 'Kurulumu bitir'}</Button>
+                        <Back onClick={back} />
                     </form>
                 )}
 
-                {/* ── 2. ekran: doğrulama kodu ──────────────────────────── */}
                 {screen === 'code' && (
-                    <form onSubmit={submitCode} className="space-y-4">
-                        <p className="text-[13px] text-slate-400 leading-relaxed">
-                            Google Authenticator uygulamasındaki 6 haneli kodu girin.
-                        </p>
-
-                        <CodeInput inputRef={codeRef} value={code} onChange={setCode} className={field} />
-
-                        {notice && <p className="text-[13px] text-emerald-400 leading-relaxed">{notice}</p>}
-                        {error && <p className="text-[13px] text-amber-400 leading-relaxed">{error}</p>}
-
-                        <button
-                            type="submit"
-                            disabled={busy || code.length !== 6}
-                            className="w-full h-11  bg-white text-slate-900 text-[14.5px] font-semibold hover:bg-slate-200 transition-colors disabled:opacity-40"
-                        >
-                            {busy ? '…' : 'Giriş yap'}
-                        </button>
-
-                        <BackButton onClick={back} />
+                    <form onSubmit={submitCode} className="mt-3 space-y-5">
+                        <p className="text-[15px] text-[#4B5563]">Google Authenticator uygulamasındaki 6 haneli kodu yaz.</p>
+                        <CodeInput inputRef={codeRef} value={code} onChange={setCode} />
+                        <Message error={error} notice={notice} />
+                        <Button type="submit" variant="primary" disabled={busy || code.length !== 6} className="w-full h-12 text-[15.5px]">{busy ? 'Bakılıyor' : 'Giriş yap'}</Button>
+                        <Back onClick={back} />
                     </form>
                 )}
 
-                <p className="text-[11.5px] text-slate-600 mt-8 leading-relaxed">
-                    Bu sayfaya yapılan tüm giriş denemeleri kaydedilir.
-                </p>
+                <p className="mt-8 text-[13.5px] text-[#5B6570]">Bu sayfadaki bütün giriş denemeleri kaydedilir.</p>
             </div>
         </div>
     );
 };
 
-const CodeInput: React.FC<{
-    inputRef: React.RefObject<HTMLInputElement>;
-    value: string;
-    onChange: (v: string) => void;
-    className: string;
-}> = ({ inputRef, value, onChange, className }) => (
+const Message: React.FC<{ error: string | null; notice: string | null }> = ({ error, notice }) => (
+    <div aria-live="polite">
+        {notice && <p className="bg-[#E1F8EA] px-4 py-3 text-[14.5px] font-semibold text-[#0E4A2A]">{notice}</p>}
+        {error && <p className="bg-[#FFE9E4] px-4 py-3 text-[14.5px] font-semibold text-[#84190B]">{error}</p>}
+    </div>
+);
+
+const CodeInput: React.FC<{ inputRef: React.RefObject<HTMLInputElement>; value: string; onChange: (v: string) => void }> = ({ inputRef, value, onChange }) => (
     <input
-        ref={inputRef}
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        value={value}
-        onChange={e => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
-        placeholder="••••••"
-        maxLength={6}
-        required
-        className={`${className} h-14 text-center text-[22px] tracking-[0.55em] indent-[0.55em] font-mono`}
+        ref={inputRef} inputMode="numeric" autoComplete="one-time-code" aria-label="6 haneli kod"
+        value={value} onChange={e => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
+        placeholder="000000" maxLength={6} required
+        className={cn(inputClass, 'h-16 text-center text-[28px] font-extrabold tracking-[0.4em] indent-[0.4em] tabular-nums')}
     />
 );
 
-const BackButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
-    <button
-        type="button"
-        onClick={onClick}
-        className="w-full text-[13px] text-slate-500 hover:text-slate-300 transition-colors"
-    >
-        Geri
-    </button>
+const Back: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+    <button type="button" onClick={onClick} className="w-full text-[14.5px] font-bold text-[#4B5563] hover:text-[#0A2A1A] hover:underline underline-offset-4">Geri</button>
 );
 
 export default StaffLogin;

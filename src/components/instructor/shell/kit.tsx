@@ -35,8 +35,8 @@ export const btn = {
 /** Form alanları için tek sınıf: input, textarea, select. */
 export const field =
     'w-full  bg-white px-3.5 text-[14px] text-[#00201d] placeholder:text-[#7c918e] ' +
-    'outline-none transition-shadow duration-150' +
-    'focus:ring-2 focus:ring-[#005c55]/55 focus-visible:ring-2 focus-visible:ring-[#005c55]/55' +
+    'outline-none transition-shadow duration-150 ' +
+    'focus:ring-2 focus:ring-[#005c55]/55 focus-visible:ring-2 focus-visible:ring-[#005c55]/55 ' +
     'disabled:bg-[#f3f7f6] disabled:text-[#6b827f]';
 
 export const label = 'block text-[13px] font-bold text-[#00201d] mb-1.5';

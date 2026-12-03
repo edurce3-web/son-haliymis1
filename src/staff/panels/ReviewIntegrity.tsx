@@ -1,171 +1,77 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
 import { staffApi } from '../staffApi';
-import { Card, Empty, Loading, ErrorBox, Tag, Button, Tabs, ReasonBox, formatDate } from '../ui';
+import { ago, useFilters, useLoad, usePanel } from '../panel';
+import { Button, Empty, ErrorBox, LinkButton, Loading, Person, ReasonBox, Rows, Tabs, Tag } from '../ui';
 
 const TABS = [
     { value: 'low', label: 'Düşük puanlı' },
     { value: 'suspicious', label: 'Şüpheli' },
 ];
 
-const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
-
 /**
- * Değerlendirme denetimi — iki liste.
+ * Yorum denetimi.
  *
- * "Düşük puanlı": 1-2 yıldızlı yorumlar. Kötü yorum bir ihlal değil, ama
- * eğitmen-öğrenci anlaşmazlıklarının çoğu buradan çıkıyor; moderatörün
- * görmesi gereken ilk yer.
- *
- * "Şüpheli": sunucunun kural tabanlı puanı — kursa kayıtlı olmayan yorumcu,
- * seri yorum, kopya metin, yeni hesap. Puan kesin karar değil; hangi
- * yorumlara bakılacağını söylüyor.
- *
- * Gizlenen yorum silinmiyor: katalogda görünmüyor, kurs puanına katılmıyor,
- * ama kayıt duruyor. Silmek, hatalı kararın geri alınmasını imkânsız kılardı.
+ * Düşük puan ihlal değildir; yalnız bakılması gereken yerdir. Şüpheli listesi
+ * sunucunun kural tabanlı puanıyla gelir (kayıtsız yorumcu, seri yorum, kopya
+ * metin, yeni hesap). Gizlenen yorum silinmez, geri gösterilebilir.
  */
 const ReviewIntegrity: React.FC = () => {
-    const [tab, setTab] = useState('low');
-    const [items, setItems] = useState<any[]>([]);
-    const [total, setTotal] = useState<number | null>(null);
-    const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
-    const [acting, setActing] = useState<number | null>(null);
+    const { refreshCounts } = usePanel();
+    const [f, setF] = useFilters({ liste: 'low' });
+    const { data, error, reload } = useLoad(() => f.liste === 'low' ? staffApi.lowReviews({ max: 2, limit: 60 }) : staffApi.suspiciousReviews(), [f.liste]);
+    const [acting, setActing] = useState(0);
 
-    const load = useCallback(async () => {
-        setLoading(true);
-        setError(null);
-        try {
-            if (tab === 'low') {
-                const data = await staffApi.lowReviews({ max: 2, limit: 60 });
-                setItems(data.items);
-                setTotal(data.total);
-            } else {
-                const data = await staffApi.suspiciousReviews();
-                setItems(data.items);
-                setTotal(null);
-            }
-        } catch (e: any) {
-            setError(e.message);
-        } finally {
-            setLoading(false);
-        }
-    }, [tab]);
-
-    useEffect(() => { load(); }, [load]);
+    const hide = async (id: number, on: boolean, note: string) => {
+        await staffApi.hideReview(id, on, note);
+        toast.success(on ? 'Yorum gizlendi' : 'Yorum yeniden görünüyor');
+        setActing(0); reload(); refreshCounts();
+    };
 
     return (
-        <div>
-            <Tabs value={tab} onChange={setTab} options={TABS} />
-
-            <p className="text-[13.5px] text-slate-600 mb-4 max-w-2xl leading-relaxed">
-                {tab === 'low'
-                    ? `1 ve 2 yıldızlı değerlendirmeler${total !== null ? ` (${total})` : ''}. Düşük puan tek başına bir ihlal değil; burada listelenmesi yalnızca bakılmasını kolaylaştırıyor.`
-                    : 'Kural tabanlı tarama. Puan 40 ve üzeri olanlar listeleniyor; yüksek puan kesin sahtelik değil, bakılması gereken kayıt anlamına geliyor.'}
+        <>
+            <Tabs value={f.liste} onChange={liste => setF({ liste })} options={TABS} />
+            <p className="text-[15px] leading-relaxed text-[#4B5563] max-w-[72ch]">
+                {f.liste === 'low'
+                    ? '1 ve 2 yıldızlı yorumlar. Düşük puan kuralı bozmaz; yalnız göz atman için burada.'
+                    : 'Sahte olma ihtimali yüksek yorumlar. Puan yüksekse kesin sahtedir demek değil, bakman gerekir demek.'}
             </p>
-
-            {error && <ErrorBox message={error} />}
-            {loading ? <Loading /> : items.length === 0 ? (
-                <Empty text={tab === 'low' ? 'Düşük puanlı değerlendirme yok.' : 'Şüpheli değerlendirme bulunamadı.'} />
-            ) : (
-                <div className="space-y-2">
-                    {items.map(review => (
-                        <Card key={review.review_id} className="p-4">
-                            <div className="flex items-start justify-between gap-4">
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2.5 flex-wrap">
-                                        <span className={`text-[14px] tabular-nums ${Number(review.rating) <= 2 ? 'text-red-600' : 'text-amber-600'
-                                            }`}>
-                                            {stars(Number(review.rating))}
-                                        </span>
-                                        <span className="text-[14px] font-semibold text-slate-900">
-                                            {review.user_name}
-                                        </span>
-                                        {review.is_hidden ? <Tag tone="neutral">gizli</Tag> : null}
-                                        {Number(review.report_count) > 0 && (
-                                            <Tag tone="warn">{review.report_count} şikâyet</Tag>
-                                        )}
-                                        <span className="text-[12px] text-slate-400 tabular-nums">
-                                            {formatDate(review.created_at)}
-                                        </span>
+            {error && <ErrorBox message={error} onRetry={reload} />}
+            {!data ? (!error && <Loading />) : data.items.length === 0 ? <Empty text={f.liste === 'low' ? 'Düşük puanlı yorum yok' : 'Şüpheli yorum yok'} /> : (
+                <Rows>
+                    {data.items.map((v: any) => (
+                        <div key={v.review_id} className={cn('px-5 sm:px-6 py-5', v.is_hidden ? 'bg-white/60' : 'bg-white')}>
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-5">
+                                <div className="min-w-0">
+                                    <Person id={v.user_id} name={v.user_name} sub={`${ago(v.created_at)}, ${v.course_title}`} />
+                                    <p className="mt-3 text-[15.5px] leading-relaxed max-w-[75ch]">{v.comment || 'Yazı yazmamış.'}</p>
+                                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                                        {v.is_hidden ? <Tag tone="dark">Gizli</Tag> : null}
+                                        {Number(v.report_count) > 0 && <Tag tone="warn">{v.report_count} şikâyet</Tag>}
+                                        {(v.signals || []).map((s: string, i: number) => <Tag key={i} tone="warn">{s}</Tag>)}
                                     </div>
-
-                                    <p className="text-[12.5px] text-slate-500 mt-1">
-                                        {review.course_title}
-                                        {review.instructor_name && (
-                                            <>
-                                                <span className="mx-1.5 text-slate-300">·</span>
-                                                eğitmen: {review.instructor_name}
-                                            </>
-                                        )}
-                                    </p>
-
-                                    <p className="text-[13.5px] text-slate-700 leading-relaxed mt-2.5">
-                                        {review.comment || <span className="text-slate-400">(metin yok)</span>}
-                                    </p>
-
-                                    {review.signals?.length > 0 && (
-                                        <div className="flex flex-wrap gap-1.5 mt-2.5">
-                                            {review.signals.map((s: string, i: number) => (
-                                                <Tag key={i} tone="warn">{s}</Tag>
-                                            ))}
-                                        </div>
-                                    )}
                                 </div>
-
-                                {tab === 'suspicious' && (
-                                    <div className="shrink-0 text-right">
-                                        <p className={`text-[24px] font-bold leading-none tabular-nums ${review.spam_score >= 70 ? 'text-red-600' : 'text-amber-600'
-                                            }`}>
-                                            {review.spam_score}
-                                        </p>
-                                        <p className="text-[11px] text-slate-400 mt-1">şüphe puanı</p>
+                                <div className="flex sm:flex-col sm:items-end gap-3 shrink-0">
+                                    <p className="text-[28px] leading-none font-extrabold">{v.rating}<span className="text-[15px] font-bold text-[#5B6570]"> / 5</span></p>
+                                    {f.liste === 'suspicious' && <p className="text-[14px] font-bold text-[#8A5600]">Şüphe puanı {v.spam_score}</p>}
+                                    <div className="flex gap-1.5">
+                                        <LinkButton size="sm" href={`#/kurslar/${v.course_id}/yorumlar`}>Kursu aç</LinkButton>
+                                        {v.is_hidden
+                                            ? <Button size="sm" onClick={() => hide(v.review_id, false, '').catch(e => toast.error(e.message))}>Geri göster</Button>
+                                            : <Button size="sm" variant="danger" onClick={() => setActing(v.review_id)}>Gizle</Button>}
                                     </div>
-                                )}
+                                </div>
                             </div>
-
-                            {acting === review.review_id ? (
-                                <ReasonBox
-                                    title="Gizleme gerekçesi — kayda geçecek"
-                                    confirmLabel="Yorumu gizle"
-                                    danger
-                                    onCancel={() => setActing(null)}
-                                    onConfirm={async (note) => {
-                                        await staffApi.hideReview(review.review_id, true, note);
-                                        setActing(null);
-                                        load();
-                                    }}
-                                />
-                            ) : (
-                                <div className="flex gap-2 mt-4">
-                                    {review.is_hidden ? (
-                                        <Button
-                                            onClick={async () => {
-                                                await staffApi.hideReview(review.review_id, false, '');
-                                                load();
-                                            }}
-                                        >
-                                            Geri al
-                                        </Button>
-                                    ) : (
-                                        <Button variant="danger" onClick={() => setActing(review.review_id)}>
-                                            Gizle
-                                        </Button>
-                                    )}
-                                    <a
-                                        href={`https://edurce.com/course/${review.course_id}`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="h-9 px-3.5 leading-9  text-[13px] font-semibold text-slate-700 bg-[#F5F6F8]"
-                                    >
-                                        Kursu aç
-                                    </a>
-                                </div>
+                            {acting === v.review_id && (
+                                <ReasonBox danger title="Yorum neden gizleniyor?" confirmLabel="Yorumu gizle" suggestions={['Hakaret içeriyor.', 'Reklam yapıyor.', 'Sahte yorum.', 'Kursla ilgisi yok.']}
+                                    onCancel={() => setActing(0)} onConfirm={n => hide(v.review_id, true, n)} />
                             )}
-                        </Card>
+                        </div>
                     ))}
-                </div>
+                </Rows>
             )}
-        </div>
+        </>
     );
 };
 

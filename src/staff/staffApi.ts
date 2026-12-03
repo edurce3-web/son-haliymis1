@@ -57,27 +57,48 @@ async function request<T = any>(
         headers.Authorization = `Bearer ${token}`;
     }
 
-    const res = await fetch(`${API_ROOT}/${PREFIX}${path}`, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    let res: Response;
+    try {
+        res = await fetch(`${API_ROOT}/${PREFIX}${path}`, {
+            method,
+            headers,
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+    } catch {
+        throw new StaffApiError('Sunucuya ulaşılamadı. İnternetini kontrol et; sorun sürerse sunucu kapalı olabilir.', 0, 'NETWORK');
+    }
+
+    const text = await res.text();
 
     // Ağ kapısı, panelin varlığını gizlemek için 404 döndürüyor. Boş gövdeli
     // 404'ü "adres yok" değil, "erişim reddedildi" diye okumak gerekiyor.
-    if (res.status === 404) {
-        const text = await res.text();
-        if (!text) throw new StaffApiError('Bu ağdan erişim yok', 404, 'NETWORK_BLOCKED');
+    if (res.status === 404 && !text) throw new StaffApiError('Bu ağdan erişim yok', 404, 'NETWORK_BLOCKED');
+
+    let data: any = {};
+    let isJson = true;
+    try { data = JSON.parse(text || '{}'); } catch { isJson = false; }
+
+    // Panel yeni, sunucudaki dosyalar eski: uç henüz yok
+    if (res.status === 404 && !isJson) {
+        throw new StaffApiError('Sunucudaki dosyalar eski. Yeni backend dosyalarını yükleyip "pm2 restart backend" yapınca bu sayfa açılır.', 404, 'OLD_BACKEND');
     }
 
-    const data = await res.json().catch(() => ({}));
-
     if (!res.ok) {
-        if (res.status === 401) staffToken.clear();
+        if (res.status === 401) {
+            staffToken.clear();
+            // Oturum düştü: panel giriş ekranına dönsün
+            if (auth) window.dispatchEvent(new Event('panel-oturum-bitti'));
+        }
         throw new StaffApiError(data.error || 'İşlem tamamlanamadı', res.status, data.code);
     }
     return data as T;
 }
+
+/** Boş değerleri atarak sorgu metni üretir. */
+const qs = (params: Record<string, string | number | undefined> = {}) =>
+    new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
+
+type Params = Record<string, string | number | undefined>;
 
 /** Silmeden önce sunucunun verdiği özet: kaybolacaklar ve engeller. */
 export interface DeleteCheck {
@@ -98,11 +119,36 @@ export const staffApi = {
 
     logout: () => request('/auth/logout', { method: 'POST' }),
     me: () => request<any>('/auth/me'),
-    dashboard: () => request<any>('/dashboard'),
+    // ── Genel bakış ve arama ────────────────────────────────────────────
+    overview: () => request<any>('/overview'),
+    find: (q: string) => request<any>(`/find?${qs({ q })}`),
 
-    courses: (params: Record<string, string | number> = {}) =>
-        request<any>(`/courses?${new URLSearchParams(params as any)}`),
-    course: (id: number) => request<any>(`/courses/${id}`),
+    // ── Kurslar ve dersler ──────────────────────────────────────────────
+    catalog: (params: Params) => request<any>(`/catalog?${qs(params)}`),
+    catalogCourse: (id: number) => request<any>(`/catalog/${id}`),
+    courseStudents: (id: number, params: Params) => request<any>(`/catalog/${id}/students?${qs(params)}`),
+    courseSales: (id: number, params: Params) => request<any>(`/catalog/${id}/sales?${qs(params)}`),
+    courseReviews: (id: number) => request<any>(`/catalog/${id}/reviews`),
+    lessonVideo: (id: number) => request<{ title: string; type: 'hls' | 'mp4'; url: string }>(`/lessons/${id}/video`),
+    setLessonFree: (id: number, free: boolean) => request(`/lessons/${id}/free`, { method: 'POST', body: { free } }),
+
+    // ── Kişiler, erişim, ilerleme ───────────────────────────────────────
+    people: (params: Params) => request<any>(`/people?${qs(params)}`),
+    person: (id: number) => request<any>(`/people/${id}`),
+    personProgress: (id: number, courseId: number) => request<any>(`/people/${id}/progress/${courseId}`),
+    revokeAccess: (enrollment_id: number, note: string) =>
+        request('/access/revoke', { method: 'POST', body: { enrollment_id, note } }),
+    restoreAccess: (user_id: number, course_id: number, note: string) =>
+        request<any>('/access/restore', { method: 'POST', body: { user_id, course_id, note } }),
+    setProgress: (user_id: number, lesson_id: number, completed: boolean) =>
+        request<{ progress: number }>('/progress', { method: 'POST', body: { user_id, lesson_id, completed } }),
+
+    // ── Satışlar, izleme, video işleme ──────────────────────────────────
+    payments: (params: Params) => request<any>(`/payments?${qs(params)}`),
+    watching: () => request<any>('/watching'),
+    videos: (params: Params) => request<any>(`/videos?${qs(params)}`),
+    stopVideo: (jobId: number, note: string) => request(`/videos/${jobId}/stop`, { method: 'POST', body: { note } }),
+
     decideCourse: (id: number, decision: string, note: string) =>
         request(`/courses/${id}/decision`, { method: 'POST', body: { decision, note } }),
     courseDeleteCheck: (id: number) => request<DeleteCheck>(`/courses/${id}/delete-check`),
@@ -111,9 +157,6 @@ export const staffApi = {
     lessonTakedown: (id: number, takeDown: boolean, reason: string) =>
         request(`/lessons/${id}/takedown`, { method: 'POST', body: { takeDown, reason } }),
 
-    users: (params: Record<string, string | number> = {}) =>
-        request<any>(`/users?${new URLSearchParams(params as any)}`),
-    user: (id: number) => request<any>(`/users/${id}`),
     sanction: (id: number, payload: Record<string, unknown>) =>
         request(`/users/${id}/sanction`, { method: 'POST', body: payload }),
     userDeleteCheck: (id: number) => request<DeleteCheck>(`/users/${id}/delete-check`),
@@ -198,10 +241,6 @@ export const staffApi = {
     lowReviews: (params: Record<string, string | number> = {}) =>
         request<any>(`/reviews/low?${new URLSearchParams(params as any)}`),
 
-    // ── Satışlar ────────────────────────────────────────────────────────
-    sales: (params: Record<string, string | number> = {}) =>
-        request<any>(`/sales?${new URLSearchParams(params as any)}`),
-
     audit: (params: Record<string, string | number> = {}) =>
         request<any>(`/audit?${new URLSearchParams(params as any)}`),
 };
@@ -221,6 +260,7 @@ export const PERMISSIONS = {
     ANNOUNCE_SEND: 'announce.send',
     FINANCE_VIEW: 'finance.view',
     FINANCE_ACT: 'finance.act',
+    ACCESS_MANAGE: 'access.manage',
     STAFF_MANAGE: 'staff.manage',
     AUDIT_VIEW: 'audit.view',
 } as const;
