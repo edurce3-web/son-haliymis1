@@ -2539,7 +2539,7 @@ export default function AdvancedCourseCreator() {
                                                               )}
                                                               {lesson.processingStatus === 'error' && lesson.errorMessage && (
                                                                 <p className="text-[10px] text-red-500 mt-1 max-w-[260px] leading-snug">
-                                                                  {lesson.errorMessage}
+                                                                  Video işlenemedi. Videoyu yeniden yükle; sorun sürerse bize yaz.
                                                                 </p>
                                                               )}
                                                             </div>

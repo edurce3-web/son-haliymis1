@@ -1,3 +1,5 @@
+import { GENERIC_ERROR, friendlyMessage } from './friendlyError';
+
 export const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://api.edurce.com/api';
 export const WS_BASE_URL = import.meta.env.VITE_WS_URL || 'wss://api.edurce.com';
 const getAuthHeaders = () => {
@@ -65,12 +67,12 @@ export const apiRequest = async (endpoint: string, options: RequestInit = {}) =>
       throw new Error('Unauthorized');
     }
     
-    let errorMessage = `HTTP error! status: ${response.status}`;
+    let errorMessage = GENERIC_ERROR;
     try {
       const errorData = await response.json();
-      errorMessage = errorData.error || errorData.detail || errorData.message || errorMessage;
+      if (response.status < 500) errorMessage = friendlyMessage(errorData.error || errorData.detail || errorData.message);
     } catch (e) {
-      // Body is not JSON
+      // Yanıt JSON değil: sade cümle kalır
     }
     throw new Error(errorMessage);
   }

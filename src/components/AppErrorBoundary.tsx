@@ -84,18 +84,6 @@ export class AppErrorBoundary extends React.Component<{ children: React.ReactNod
                         </a>
                     </div>
 
-                    <details className="mt-7 group" open>
-                        <summary className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-slate-700">
-                            Teknik ayrıntı
-                        </summary>
-                        <pre className="mt-3 text-[11px] leading-relaxed text-slate-600 bg-slate-50  p-3 overflow-auto max-h-64 whitespace-pre-wrap break-words">
-                            {error.name}: {error.message}
-                            {info?.componentStack ? `\n${info.componentStack.trim()}` : ''}
-                        </pre>
-                        <p className="text-[11px] text-slate-400 mt-2">
-                            Bu metni destekle paylaşırsan sorun çok daha hızlı çözülür.
-                        </p>
-                    </details>
                 </div>
             </div>
         );
