@@ -28,7 +28,7 @@ const Videos: React.FC = () => {
     }, [active, stopping, reload]);
 
     const head = (
-        <PageHead title="Video işleme" desc={STATE[f.state]?.means || 'Eğitmenlerin yüklediği videolar sırayla 360p, 480p, 720p ve 1080p olarak hazırlanır. Bitince eğitmene mail gider.'}>
+        <PageHead title="Video işleme" desc={STATE[f.state]?.means || 'Eğitmenlerin yüklediği videolar sırayla 360p, 480p ve 720p olarak hazırlanır. Bitince eğitmene mail gider.'}>
             {data && (
                 <CountTiles value={f.state} onChange={state => setF({ state })} options={[
                     { value: '', label: 'Bütün işler', count: Object.values(data.counts as Record<string, number>).reduce((a, b) => a + b, 0) },
