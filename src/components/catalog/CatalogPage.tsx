@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { API_BASE_URL } from '@/lib/api';
 import { useSeo } from '@/hooks/useSeo';
 import { cn } from '@/lib/utils';
-import { SlidersHorizontal, X, ChevronDown, Check } from 'lucide-react';
+import { SlidersHorizontal, X, ChevronDown, Check, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import CatalogFilters, { type CatalogFacets, type FilterState, type FacetCategory } from './CatalogFilters';
 import { type CatalogCourse } from './CatalogCourseCard';
@@ -236,9 +236,6 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
         levels: filters.levels.includes(lvl) ? filters.levels.filter(l => l !== lvl) : [...filters.levels, lvl],
     });
 
-    // Hızlı seviye düğmeleri: filtre penceresini açmadan en sık kullanılan seçim
-    const quickLevels = (facets?.levels || []).filter(l => l.count > 0 || filters.levels.includes(l.level));
-
     // Paket şeridi ızgaranın ikinci satırından sonra giriyor
     const split = Math.min(courses.length, columns * 2);
     const showBundles = page === 1 && bundleSet.list.length > 0;
@@ -257,175 +254,205 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
             />
         );
     };
-    const gridClass = 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 sm:gap-x-5 gap-y-7 sm:gap-y-9';
+    const gridClass = 'grid grid-cols-2 md:grid-cols-3 gap-x-3 sm:gap-x-5 gap-y-7 sm:gap-y-9';
     const tone = data?.category ? toneFor(data.category.slug) : null;
+    const photo = data?.category ? CATEGORY_PHOTOS[data.category.slug] : null;
+
+    // Sol listedeki bağlantılar: kategoride konular, aramada ilgili konular,
+    // tüm kurslarda ana kategoriler.
+    const navTitle = data?.category ? 'Konular' : query ? 'İlgili konular' : 'Kategoriler';
+    const navItems: NavItem[] = activeCat
+        ? [
+            { key: '_all', label: 'Tüm kurslar', short: 'Tümü', to: `/courses/${activeCat.slug}`, count: activeCat.count, on: !data?.subcategory },
+            ...activeCat.subcategories.map(sub => ({
+                key: sub.slug,
+                label: sub.name,
+                to: `/courses/${activeCat.slug}/${sub.slug}`,
+                count: sub.count,
+                on: data?.subcategory?.slug === sub.slug,
+            })),
+        ]
+        : data?.category
+            ? []
+            : query
+                ? topics.map(t => ({ key: t.to, label: t.name, to: t.to }))
+                : navCategories.map(c => ({ key: c.slug, label: c.name, to: `/courses/${c.slug}`, count: c.count }));
+    const topicCount = activeCat?.subcategories.length || 0;
+
+    const sideFilters = (
+        <SideFilters
+            facets={facets}
+            filters={filters}
+            onToggleLevel={toggleLevel}
+            onRating={v => updateParams({ minRating: v ? String(v) : null })}
+            onFree={v => updateParams({ free: v ? '1' : null })}
+            onReset={resetFilters}
+            activeCount={activeFilterCount}
+        />
+    );
 
     return (
         <div className="min-h-screen bg-white text-[#111827] font-jakarta">
-            {/* ── Başlık bandı: kategoride kendi rengi, aramada açık gri ── */}
-            <header style={{ backgroundColor: tone || '#F5F6F8' }}>
-                <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10 pb-7 sm:pb-10">
-                    {data?.seo?.breadcrumbs && data.seo.breadcrumbs.length > 1 && (
-                        <nav aria-label="Kırıntı navigasyonu" className="mb-3 sm:mb-4">
-                            <ol className="flex items-center gap-1.5 text-[13px] font-semibold text-[#111827]/60 flex-wrap">
-                                {data.seo.breadcrumbs.slice(0, -1).map(b => {
-                                    const path = b.url.replace(/^https?:\/\/[^/]+/, '') || '/';
-                                    return (
-                                        <li key={b.url} className="flex items-center gap-1.5">
-                                            <Link to={path} className="hover:text-[#111827] underline-offset-4 hover:underline">{b.name}</Link>
-                                            <span aria-hidden className="text-[#111827]/35">/</span>
-                                        </li>
-                                    );
-                                })}
-                            </ol>
-                        </nav>
-                    )}
-
-                    <h1 className="font-montserrat text-[30px] sm:text-[44px] lg:text-[52px] font-extrabold tracking-[-0.04em] leading-[1.05] text-balance">
-                        {loading && !data ? '\u00a0' : heading}
-                    </h1>
-                    <p className="mt-3 sm:mt-4 text-[15px] sm:text-[17px] leading-relaxed text-[#111827]/75 max-w-[62ch]">
-                        {pagination && (
-                            <span className="font-bold text-[#111827]">
-                                {pagination.total > 0 ? `${pagination.total.toLocaleString('tr-TR')} kurs` : query ? 'Sonuç bulunamadı' : 'Henüz kurs yok'}
-                            </span>
+            {/* ── Başlık bandı: kategoride kendi rengi ve fotoğrafı, aramada açık gri ── */}
+            <header className="relative overflow-hidden" style={{ backgroundColor: tone || '#F5F6F8' }}>
+                {photo && (
+                    <div aria-hidden className="hidden md:block absolute inset-y-0 right-0 w-[46%] lg:w-[44%]">
+                        <img
+                            src={photo.src}
+                            alt=""
+                            className="absolute inset-0 w-full h-full object-cover"
+                            style={{ objectPosition: photo.focus }}
+                            decoding="async"
+                        />
+                        <div className="absolute inset-0" style={{ background: `linear-gradient(90deg, ${tone} 0%, ${tone}00 38%)` }} />
+                    </div>
+                )}
+                <div className={cn(
+                    'relative max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8',
+                    photo ? 'pt-6 sm:pt-10 pb-8 sm:pb-12 md:min-h-[300px] lg:min-h-[330px] flex flex-col justify-center' : 'pt-6 sm:pt-9 pb-7 sm:pb-10'
+                )}>
+                    <div className={cn(photo && 'md:max-w-[52%]')}>
+                        {data?.seo?.breadcrumbs && data.seo.breadcrumbs.length > 1 && (
+                            <nav aria-label="Kırıntı navigasyonu" className="mb-3 sm:mb-4">
+                                <ol className="flex items-center gap-1.5 text-[13px] font-semibold text-[#111827]/60 flex-wrap">
+                                    {data.seo.breadcrumbs.slice(0, -1).map(b => {
+                                        const path = b.url.replace(/^https?:\/\/[^/]+/, '') || '/';
+                                        return (
+                                            <li key={b.url} className="flex items-center gap-1.5">
+                                                <Link to={path} className="hover:text-[#111827] underline-offset-4 hover:underline">{b.name}</Link>
+                                                <span aria-hidden className="text-[#111827]/35">/</span>
+                                            </li>
+                                        );
+                                    })}
+                                </ol>
+                            </nav>
                         )}
-                        {pagination && description && <span aria-hidden>{' · '}</span>}
-                        {description}
-                    </p>
 
-                    {/* Alt kategoriler */}
-                    {activeCat && activeCat.subcategories.length > 0 && (
-                        <PillNav
-                            className="mt-6 sm:mt-8"
-                            label="Alt kategoriler"
-                            items={[
-                                { key: '_all', label: 'Tümü', to: `/courses/${activeCat.slug}`, on: !data?.subcategory },
-                                ...activeCat.subcategories.map(sub => ({
-                                    key: sub.slug,
-                                    label: sub.name,
-                                    to: `/courses/${activeCat.slug}/${sub.slug}`,
-                                    count: sub.count,
-                                    on: data?.subcategory?.slug === sub.slug,
-                                })),
-                            ]}
-                        />
-                    )}
-                    {/* Aramada: aranan kelimeye uyan konular. Tüm kurslarda: ana kategoriler. */}
-                    {!data?.category && (
-                        <PillNav
-                            className="mt-6 sm:mt-8"
-                            label={query ? 'İlgili konular' : 'Kategoriler'}
-                            items={query
-                                ? topics.map(t => ({ key: t.to, label: t.name, to: t.to }))
-                                : navCategories.map(c => ({ key: c.slug, label: c.name, to: `/courses/${c.slug}`, count: c.count }))}
-                        />
-                    )}
+                        <h1 className="font-montserrat text-[32px] sm:text-[44px] lg:text-[54px] font-extrabold tracking-[-0.04em] leading-[1.04] text-balance">
+                            {loading && !data ? '\u00a0' : heading}
+                        </h1>
+                        {description && (
+                            <p className="mt-3 sm:mt-4 text-[15px] sm:text-[17px] leading-relaxed text-[#111827]/75 max-w-[56ch]">
+                                {description}
+                            </p>
+                        )}
+                        {pagination && (
+                            <div className="mt-5 sm:mt-6 flex flex-wrap items-center gap-2">
+                                <span className="h-9 px-4 rounded-full inline-flex items-center bg-white/75 text-[14px] font-bold tabular-nums">
+                                    {pagination.total > 0 ? `${pagination.total.toLocaleString('tr-TR')} kurs` : query ? 'Sonuç bulunamadı' : 'Henüz kurs yok'}
+                                </span>
+                                {!data?.subcategory && topicCount > 0 && (
+                                    <span className="h-9 px-4 rounded-full inline-flex items-center bg-white/45 text-[14px] font-semibold tabular-nums">
+                                        {`${topicCount} konu`}
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </div>
             </header>
 
-            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-16">
-                {/* Araç çubuğu: filtre ve seviye solda, sıralama sağda. Hiç sonuç yoksa gereksiz. */}
-                <div id="catalog-results" className={cn('scroll-mt-28 mb-6 sm:mb-8 flex items-center gap-2', !loading && courses.length === 0 && activeFilterCount === 0 && 'hidden')}>
-                    <div className="min-w-0 flex-1 flex items-center gap-2 overflow-x-auto -my-1 py-1 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
-                        <button
-                            type="button"
-                            onClick={() => setShowMobileFilters(true)}
-                            className={cn(
-                                'shrink-0 h-10 pl-3.5 pr-4 rounded-full inline-flex items-center gap-2 text-[14px] font-bold transition-colors',
-                                activeFilterCount > 0 ? 'bg-[#1B7A43] text-white hover:bg-[#16613A]' : 'bg-[#F1F3F5] text-[#111827] hover:bg-[#E5E7EB]'
-                            )}
-                        >
-                            <SlidersHorizontal className="w-4 h-4" />
-                            Filtrele
-                            {activeFilterCount > 0 && (
-                                <span className="min-w-[20px] h-5 px-1 rounded-full bg-white text-[#1B7A43] text-[11.5px] font-extrabold flex items-center justify-center tabular-nums">
-                                    {activeFilterCount}
-                                </span>
-                            )}
-                        </button>
+            {/* Telefonda konular: tek satır, yana kayıyor */}
+            {navItems.length > 0 && (
+                <ChipRow items={navItems} label={navTitle} className="lg:hidden" />
+            )}
 
-                        {quickLevels.map(l => {
-                            const on = filters.levels.includes(l.level);
-                            return (
-                                <button
-                                    key={l.level}
-                                    type="button"
-                                    aria-pressed={on}
-                                    onClick={() => toggleLevel(l.level)}
-                                    className={cn(
-                                        'hidden sm:inline-flex shrink-0 h-10 px-4 rounded-full items-center gap-1.5 text-[14px] font-semibold whitespace-nowrap transition-colors',
-                                        on ? 'bg-[#1B7A43] text-white' : 'bg-[#F1F3F5] text-[#374151] hover:bg-[#E5E7EB]'
-                                    )}
-                                >
-                                    {l.level}
-                                    {on && <X className="w-3.5 h-3.5 opacity-80" />}
-                                </button>
-                            );
-                        })}
-                        {filters.minRating > 0 && (
-                            <RemovableChip onRemove={() => updateParams({ minRating: null })}>{`${filters.minRating}+ puan`}</RemovableChip>
-                        )}
-                        {filters.freeOnly && (
-                            <RemovableChip onRemove={() => updateParams({ free: null })}>Ücretsiz</RemovableChip>
-                        )}
+            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-8 pb-16 lg:grid lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-10 xl:gap-12">
+                {/* ── Sol sütun: konular ve filtreler ── */}
+                <aside className="hidden lg:block">
+                    <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto pb-6 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
+                        {navItems.length > 0 && <SideNav title={navTitle} items={navItems} />}
+                        {(courses.length > 0 || activeFilterCount > 0) && sideFilters}
                     </div>
+                </aside>
 
-                    <SortMenu options={sortOptions} value={currentSort} onChange={v => updateParams({ sort: v })} />
-                </div>
-
-                {/* Kurslar */}
-                {loading ? (
-                    <div className={gridClass}>
-                        {Array.from({ length: 8 }).map((_, i) => (
-                            <div key={i} className="animate-pulse">
-                                <div className="aspect-video bg-[#F1F3F5]" />
-                                <div className="h-4 bg-[#F1F3F5] w-4/5 mt-3" />
-                                <div className="h-3 bg-[#F5F6F8] w-2/5 mt-2.5" />
-                                <div className="h-4 bg-[#F5F6F8] w-1/3 mt-4" />
-                            </div>
-                        ))}
-                    </div>
-                ) : courses.length === 0 ? (
-                    <div className="bg-[#F5F6F8] py-16 text-center px-6">
-                        <h2 className="text-[22px] font-extrabold tracking-[-0.02em] mb-2">
-                            {query ? `"${query}" için sonuç yok` : 'Burada henüz kurs yok'}
-                        </h2>
-                        <p className="text-[14px] text-[#6B7280] max-w-md mx-auto mb-5">
-                            {activeFilterCount > 0
-                                ? 'Filtreleri gevşetmeyi dene; sonuçlar genişleyebilir.'
-                                : query ? 'Farklı bir kelime deneyebilir ya da kategorilere göz atabilirsin.' : 'Bu bölüme yakında yeni kurslar eklenecek.'}
-                        </p>
-                        <div className="flex flex-wrap gap-2 justify-center">
-                            {activeFilterCount > 0 && (
-                                <button onClick={resetFilters} className="h-11 px-5 bg-white hover:bg-[#E5E7EB] text-[14px] font-bold transition-colors">Filtreleri temizle</button>
+                <div className="min-w-0">
+                    {/* Araç çubuğu: telefonda filtre düğmesi, seçili filtreler, sağda sıralama */}
+                    <div id="catalog-results" className={cn('scroll-mt-28 mb-5 sm:mb-7 flex items-center gap-2', !loading && courses.length === 0 && activeFilterCount === 0 && 'hidden')}>
+                        <div className="min-w-0 flex-1 flex items-center gap-2 overflow-x-auto -my-1 py-1 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
+                            <button
+                                type="button"
+                                onClick={() => setShowMobileFilters(true)}
+                                className={cn(
+                                    'lg:hidden shrink-0 h-10 pl-3.5 pr-4 rounded-full inline-flex items-center gap-2 text-[14px] font-bold transition-colors',
+                                    activeFilterCount > 0 ? 'bg-[#1B7A43] text-white hover:bg-[#16613A]' : 'bg-[#F1F3F5] text-[#111827] hover:bg-[#E5E7EB]'
+                                )}
+                            >
+                                <SlidersHorizontal className="w-4 h-4" />
+                                Filtrele
+                                {activeFilterCount > 0 && (
+                                    <span className="min-w-[20px] h-5 px-1 rounded-full bg-white text-[#1B7A43] text-[11.5px] font-extrabold flex items-center justify-center tabular-nums">
+                                        {activeFilterCount}
+                                    </span>
+                                )}
+                            </button>
+                            {filters.levels.map(l => (
+                                <RemovableChip key={l} onRemove={() => toggleLevel(l)}>{l}</RemovableChip>
+                            ))}
+                            {filters.minRating > 0 && (
+                                <RemovableChip onRemove={() => updateParams({ minRating: null })}>{`${filters.minRating}+ puan`}</RemovableChip>
                             )}
-                            <Link to="/courses" className="h-11 px-5 inline-flex items-center bg-[#1B7A43] hover:bg-[#16613A] text-white text-[14px] font-bold">
-                                Tüm kurslara göz at
-                            </Link>
+                            {filters.freeOnly && (
+                                <RemovableChip onRemove={() => updateParams({ free: null })}>Ücretsiz</RemovableChip>
+                            )}
                         </div>
+
+                        <SortMenu options={sortOptions} value={currentSort} onChange={v => updateParams({ sort: v })} />
                     </div>
-                ) : (
-                    <>
+
+                    {/* Kurslar */}
+                    {loading ? (
                         <div className={gridClass}>
-                            {courses.slice(0, split).map(card)}
-                            {showBundles && <BundleStrip bundles={bundleSet.list} title={bundleTitle} />}
-                            {courses.slice(split).map(card)}
+                            {Array.from({ length: 6 }).map((_, i) => (
+                                <div key={i} className="animate-pulse">
+                                    <div className="aspect-video bg-[#F1F3F5]" />
+                                    <div className="h-4 bg-[#F1F3F5] w-4/5 mt-3" />
+                                    <div className="h-3 bg-[#F5F6F8] w-2/5 mt-2.5" />
+                                    <div className="h-4 bg-[#F5F6F8] w-1/3 mt-4" />
+                                </div>
+                            ))}
                         </div>
+                    ) : courses.length === 0 ? (
+                        <div className="bg-[#F5F6F8] py-16 text-center px-6">
+                            <h2 className="text-[22px] font-extrabold tracking-[-0.02em] mb-2">
+                                {query ? `"${query}" için sonuç yok` : 'Burada henüz kurs yok'}
+                            </h2>
+                            <p className="text-[14px] text-[#6B7280] max-w-md mx-auto mb-5">
+                                {activeFilterCount > 0
+                                    ? 'Filtreleri gevşetmeyi dene; sonuçlar genişleyebilir.'
+                                    : query ? 'Farklı bir kelime deneyebilir ya da kategorilere göz atabilirsin.' : 'Bu bölüme yakında yeni kurslar eklenecek.'}
+                            </p>
+                            <div className="flex flex-wrap gap-2 justify-center">
+                                {activeFilterCount > 0 && (
+                                    <button onClick={resetFilters} className="h-11 px-5 bg-white hover:bg-[#E5E7EB] text-[14px] font-bold transition-colors">Filtreleri temizle</button>
+                                )}
+                                <Link to="/courses" className="h-11 px-5 inline-flex items-center bg-[#1B7A43] hover:bg-[#16613A] text-white text-[14px] font-bold">
+                                    Tüm kurslara göz at
+                                </Link>
+                            </div>
+                        </div>
+                    ) : (
+                        <>
+                            <div className={gridClass}>
+                                {courses.slice(0, split).map(card)}
+                                {showBundles && <BundleStrip bundles={bundleSet.list} title={bundleTitle} />}
+                                {courses.slice(split).map(card)}
+                            </div>
 
-                        {pagination && pagination.totalPages > 1 && (
-                            <Pagination
-                                page={pagination.page}
-                                totalPages={pagination.totalPages}
-                                onChange={p => updateParams({ page: p > 1 ? String(p) : null }, false)}
-                            />
-                        )}
+                            {pagination && pagination.totalPages > 1 && (
+                                <Pagination
+                                    page={pagination.page}
+                                    totalPages={pagination.totalPages}
+                                    onChange={p => updateParams({ page: p > 1 ? String(p) : null }, false)}
+                                />
+                            )}
 
-                        {page === 1 && data?.category && (
-                            <InstructorRow instructors={instructors} scope={data.subcategory?.name || data.category.name} />
-                        )}
-                    </>
-                )}
+                            {page === 1 && data?.category && (
+                                <InstructorRow instructors={instructors} scope={data.subcategory?.name || data.category.name} />
+                            )}
+                        </>
+                    )}
+                </div>
             </div>
 
             {/* Filtre penceresi: ekranın ortasında, telefonda alttan */}
@@ -478,9 +505,9 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
 /** Ekran genişliğine göre ızgaranın sütun sayısı (Tailwind kırılımlarıyla aynı). */
 function useColumns() {
     const get = () => {
-        if (typeof window === 'undefined') return 4;
+        if (typeof window === 'undefined') return 3;
         const w = window.innerWidth;
-        return w >= 1024 ? 4 : w >= 768 ? 3 : 2;
+        return w >= 768 ? 3 : 2;
     };
     const [n, setN] = useState(get);
     useEffect(() => {
@@ -504,55 +531,172 @@ const CATEGORY_TONES: Record<string, string> = {
 };
 const toneFor = (slug: string) => CATEGORY_TONES[slug] || '#F5F6F8';
 
+/** Başlık bandının sağındaki fotoğraf; kenarı bandın rengine eriyor. */
+const CATEGORY_PHOTOS: Record<string, { src: string; focus: string }> = {
+    'yazilim-teknoloji': { src: '/hero/yazilim.webp', focus: '34% 30%' },
+    'muhendislik-donanim': { src: '/hero/muhendislik.webp', focus: '58% 30%' },
+    'tasarim-gorsel-sanatlar': { src: '/hero/tasarim.webp', focus: '22% 30%' },
+    'is-dunyasi-yonetim-finans': { src: '/hero/egitmen.webp', focus: '46% 30%' },
+    'kisisel-gelisim-kariyer': { src: '/hero/basla.webp', focus: '68% 30%' },
+    'dil-akademik-hazirlik': { src: '/hero/basla.webp', focus: '68% 30%' },
+    'muzik-ses-hobi': { src: '/hero/ogret.webp', focus: '24% 40%' },
+    'saglik-tip-yasam': { src: '/hero/egitmen.webp', focus: '46% 30%' },
+};
+
+interface NavItem { key: string; label: string; short?: string; to: string; count?: number; on?: boolean }
+
 /**
- * Hap biçiminde bağlantılar: alt kategoriler, ilgili konular, ana kategoriler.
- * Satıra sığmayan kendiliğinden alt satıra geçer; telefonda ilk altısı
- * görünür, kalanı "+N daha" ile açılır.
+ * Sol sütundaki konu listesi. Hepsi birden görünmüyor: ilk yedisi açık,
+ * kalanı "+N konu daha" ile açılıyor. Seçili konu gizli kısımdaysa liste
+ * kendiliğinden açık geliyor.
  */
-const PillNav: React.FC<{
-    items: Array<{ key: string; label: string; to: string; count?: number; on?: boolean }>;
-    label: string;
-    className?: string;
-}> = ({ items, label, className }) => {
-    const [open, setOpen] = useState(false);
-    const MOBILE = 6;
-    const hidden = items.length - MOBILE;
-    if (!items.length) return null;
+const SideNav: React.FC<{ title: string; items: NavItem[] }> = ({ title, items }) => {
+    const LIMIT = 7;
+    const activeIndex = items.findIndex(i => i.on);
+    const [open, setOpen] = useState(activeIndex >= LIMIT);
+    const hidden = items.length - LIMIT;
+    const shown = open || hidden <= 1 ? items : items.slice(0, LIMIT);
     return (
-        <nav aria-label={label} className={className}>
-            <ul className="flex flex-wrap gap-2">
-                {items.map((it, i) => (
-                    <li key={it.key} className={cn(!open && i >= MOBILE && 'hidden sm:block')}>
+        <nav aria-label={title} className="mb-9">
+            <h2 className="text-[17px] font-extrabold tracking-[-0.01em] mb-3 px-3">{title}</h2>
+            <ul className="space-y-0.5">
+                {shown.map(it => (
+                    <li key={it.key}>
                         <Link
                             to={it.to}
                             aria-current={it.on ? 'page' : undefined}
                             className={cn(
-                                'h-10 pl-4 pr-4 rounded-full inline-flex items-center gap-2 text-[14px] font-bold whitespace-nowrap transition-colors',
-                                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]',
-                                it.on ? 'bg-[#1B7A43] text-white' : 'bg-white/70 text-[#111827] hover:bg-white',
-                                it.count === 0 && !it.on && 'text-[#111827]/50'
+                                'min-h-10 py-2 px-3 flex items-center justify-between gap-3 text-[14.5px] leading-snug transition-colors',
+                                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B7A43]',
+                                it.on
+                                    ? 'bg-[#1B7A43] text-white font-bold'
+                                    : cn('font-semibold hover:bg-[#F5F6F8]', it.count === 0 ? 'text-[#9CA3AF]' : 'text-[#374151] hover:text-[#111827]')
                             )}
                         >
-                            {it.label}
+                            <span>{it.label}</span>
                             {typeof it.count === 'number' && it.count > 0 && (
-                                <span className={cn('text-[12px] font-semibold tabular-nums', it.on ? 'text-white/75' : 'text-[#111827]/45')}>{it.count}</span>
+                                <span className={cn('text-[12.5px] font-semibold tabular-nums', it.on ? 'text-white/75' : 'text-[#9CA3AF]')}>{it.count}</span>
                             )}
                         </Link>
                     </li>
                 ))}
-                {hidden > 0 && !open && (
-                    <li className="sm:hidden">
-                        <button
-                            type="button"
-                            onClick={() => setOpen(true)}
-                            className="h-10 px-4 rounded-full inline-flex items-center bg-[#111827]/10 text-[14px] font-bold"
+            </ul>
+            {hidden > 1 && (
+                <button
+                    type="button"
+                    onClick={() => setOpen(v => !v)}
+                    className="mt-1 h-10 px-3 inline-flex items-center gap-1.5 text-[14px] font-bold text-[#1B7A43] hover:underline underline-offset-4"
+                >
+                    {open ? 'Daha az göster' : `${hidden} konu daha`}
+                    <ChevronDown className={cn('w-4 h-4 transition-transform duration-200', open && 'rotate-180')} />
+                </button>
+            )}
+        </nav>
+    );
+};
+
+/** Telefonda konular: tek satır, yana kayan haplar. Seçili olan görünür alana kayar. */
+const ChipRow: React.FC<{ items: NavItem[]; label: string; className?: string }> = ({ items, label, className }) => {
+    const ref = React.useRef<HTMLUListElement>(null);
+    useEffect(() => {
+        const el = ref.current?.querySelector<HTMLElement>('[aria-current="page"]');
+        if (el && ref.current) ref.current.scrollLeft = el.offsetLeft - 16;
+    }, [items]);
+    return (
+        <nav aria-label={label} className={className}>
+            <ul ref={ref} className="flex gap-2 overflow-x-auto px-4 sm:px-6 pt-4 pb-1 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
+                {items.map(it => (
+                    <li key={it.key} className="shrink-0">
+                        <Link
+                            to={it.to}
+                            aria-current={it.on ? 'page' : undefined}
+                            className={cn(
+                                'h-9 px-4 rounded-full inline-flex items-center text-[14px] font-bold whitespace-nowrap transition-colors',
+                                it.on ? 'bg-[#1B7A43] text-white' : 'bg-[#F1F3F5] text-[#111827]'
+                            )}
                         >
-                            {`+${hidden} daha`}
-                        </button>
+                            {it.short || it.label}
+                        </Link>
                     </li>
-                )}
+                ))}
             </ul>
         </nav>
+    );
+};
+
+/** Sol sütundaki filtreler: seviye, puan, fiyat. Her tıklama hemen uygulanır. */
+const SideFilters: React.FC<{
+    facets?: CatalogFacets | null;
+    filters: FilterState;
+    onToggleLevel: (level: string) => void;
+    onRating: (min: number) => void;
+    onFree: (on: boolean) => void;
+    onReset: () => void;
+    activeCount: number;
+}> = ({ facets, filters, onToggleLevel, onRating, onFree, onReset, activeCount }) => {
+    const levels = (facets?.levels || []).filter(l => l.count > 0 || filters.levels.includes(l.level));
+    const ratings = (facets?.ratings || []).filter(r => r.count > 0 || filters.minRating === r.min);
+    const free = facets?.priceRange?.freeCount || 0;
+    const row = 'w-full min-h-10 py-2 px-3 flex items-center gap-3 text-left text-[14.5px] font-semibold text-[#374151] hover:bg-[#F5F6F8] hover:text-[#111827] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B7A43]';
+    const count = (n: number) => <span className="ml-auto text-[12.5px] font-semibold tabular-nums text-[#9CA3AF]">{n}</span>;
+    const box = (on: boolean) => (
+        <span aria-hidden className={cn('w-[18px] h-[18px] shrink-0 flex items-center justify-center transition-colors', on ? 'bg-[#1B7A43]' : 'bg-[#E5E7EB]')}>
+            {on && <Check className="w-3.5 h-3.5 text-white" strokeWidth={3} />}
+        </span>
+    );
+    const dot = (on: boolean) => (
+        <span aria-hidden className={cn('w-[18px] h-[18px] shrink-0 rounded-full flex items-center justify-center transition-colors', on ? 'bg-[#1B7A43]' : 'bg-[#E5E7EB]')}>
+            {on && <span className="w-[7px] h-[7px] rounded-full bg-white" />}
+        </span>
+    );
+
+    return (
+        <div className="space-y-8">
+            {levels.length > 0 && (
+                <section>
+                    <h3 className="text-[17px] font-extrabold tracking-[-0.01em] mb-2 px-3">Seviye</h3>
+                    {levels.map(l => {
+                        const on = filters.levels.includes(l.level);
+                        return (
+                            <button key={l.level} type="button" role="checkbox" aria-checked={on} onClick={() => onToggleLevel(l.level)} className={row}>
+                                {box(on)}{l.level}{count(l.count)}
+                            </button>
+                        );
+                    })}
+                </section>
+            )}
+            {ratings.length > 0 && (
+                <section>
+                    <h3 className="text-[17px] font-extrabold tracking-[-0.01em] mb-2 px-3">Puan</h3>
+                    {ratings.map(r => {
+                        const on = filters.minRating === r.min;
+                        return (
+                            <button key={r.min} type="button" role="radio" aria-checked={on} onClick={() => onRating(on ? 0 : r.min)} className={row}>
+                                {dot(on)}
+                                <span className="inline-flex items-center gap-1">
+                                    <Star className="w-3.5 h-3.5 fill-[#F5A524] text-[#F5A524]" />
+                                    {`${r.min.toLocaleString('tr-TR')} ve üzeri`}
+                                </span>
+                                {count(r.count)}
+                            </button>
+                        );
+                    })}
+                </section>
+            )}
+            {(free > 0 || filters.freeOnly) && (
+                <section>
+                    <h3 className="text-[17px] font-extrabold tracking-[-0.01em] mb-2 px-3">Fiyat</h3>
+                    <button type="button" role="checkbox" aria-checked={filters.freeOnly} onClick={() => onFree(!filters.freeOnly)} className={row}>
+                        {box(filters.freeOnly)}Ücretsiz kurslar{count(free)}
+                    </button>
+                </section>
+            )}
+            {activeCount > 0 && (
+                <button type="button" onClick={onReset} className="h-10 px-3 text-[14px] font-bold text-[#1B7A43] hover:underline underline-offset-4">
+                    Filtreleri temizle
+                </button>
+            )}
+        </div>
     );
 };
 
