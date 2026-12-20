@@ -125,7 +125,16 @@ export interface OrphanReport {
     failed: string[];
     deleted: number;
     deletedBytes: number;
-    buckets: Array<{ bucket: string; scanned: number; orphans: number; bytes: number; suspicious: boolean; deleted: number; deletedBytes: number }>;
+    buckets: Array<{ bucket: string; scanned: number; orphans: number; expired?: number; bytes: number; suspicious: boolean; deleted: number; deletedBytes: number }>;
+}
+
+export interface MediaReport {
+    enabled: boolean;
+    kinds: Record<string, { done: number; kept: number; failed: number; before: number; after: number }>;
+    queued: number;
+    running: boolean;
+    cache: { enabled: boolean; files?: number; bytes?: number; limit?: number };
+    rawKeepDays: number;
 }
 
 export interface DeleteCheck {
@@ -201,6 +210,7 @@ export const staffApi = {
     storage: () => request<any>('/storage'),
     measureStorage: () => request<{ done: boolean; failed?: string[] }>('/storage/measure', { method: 'POST' }),
     saveStorageRules: (rules: Record<string, unknown>) => request<any>('/storage/rules', { method: 'PUT', body: rules }),
+    storageMedia: () => request<MediaReport>('/storage/media'),
     storageOrphans: () => request<{ last: OrphanReport | null; scan: OrphanReport | null }>('/storage/orphans'),
     scanOrphans: () => request<{ done: boolean; report?: OrphanReport }>('/storage/orphans/scan', { method: 'POST' }),
     deleteOrphans: () => request<{ done: boolean; report?: OrphanReport }>('/storage/orphans/delete', { method: 'POST', body: { confirm: 'SIL' } }),

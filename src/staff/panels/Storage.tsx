@@ -103,7 +103,10 @@ const Orphans: React.FC<{ canDelete: boolean; onChanged: () => void }> = ({ canD
                             <div key={b.bucket} className="bg-[#F3F5F4] px-5 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
                                 <div className="min-w-0">
                                     <p className="text-[15.5px] font-extrabold text-[#0A2A1A]">{BUCKET[b.bucket].label}</p>
-                                    <p className="text-[13.5px] text-[#5B6570]">{number(b.scanned)} dosyaya bakıldı</p>
+                                    <p className="text-[13.5px] text-[#5B6570]">
+                                        {number(b.scanned)} dosyaya bakıldı
+                                        {b.expired ? ` · ${number(b.expired)} tanesi süresi dolan ham yedek` : ''}
+                                    </p>
                                 </div>
                                 <p className="text-[15px] font-bold tabular-nums">
                                     {left > 0 ? `${number(left)} sahipsiz · ${bytesText(b.bytes - b.deletedBytes)}` : <span className="text-[#1B7A43]">Temiz</span>}
@@ -125,6 +128,66 @@ const Orphans: React.FC<{ canDelete: boolean; onChanged: () => void }> = ({ canD
                     </>
                 )}
             </div>
+        </div>
+    );
+};
+
+const KIND_LABEL: Record<string, string> = {
+    cover: 'Kurs kapakları', profile: 'Profil fotoğrafları', bookCover: 'Kitap kapakları', preview: 'Tanıtım videoları',
+};
+
+/** Görseller ve tanıtım videoları ne kadar küçüldü, sunucu önbelleği ne durumda. */
+const MediaSavings: React.FC = () => {
+    const { data, error, reload } = useLoad(() => staffApi.storageMedia(), []);
+    if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
+    if (!data) return <Loading rows={2} />;
+
+    const kinds = Object.keys(KIND_LABEL).map(k => ({ k, ...(data.kinds[k] || { done: 0, kept: 0, failed: 0, before: 0, after: 0 }) }));
+    const before = kinds.reduce((s, x) => s + x.before, 0);
+    const after = kinds.reduce((s, x) => s + x.after, 0);
+    const saved = before - after;
+
+    return (
+        <div>
+            <div className="bg-[#F3F5F4] px-5 py-4 text-[15px] leading-relaxed text-[#374151]">
+                {!data.enabled
+                    ? <p><b className="text-[#0A2A1A]">Küçültme kapalı.</b> Sunucu ayarında MEDIA_OPTIMIZE=off yazıyor.</p>
+                    : saved > 0
+                        ? <p><b className="text-[#0A2A1A]">{bytesText(saved)} kazanıldı.</b> Küçültülen dosyalar {bytesText(before)} yerine {bytesText(after)} tutuyor (%{Math.round((saved / before) * 100)} daha az).</p>
+                        : <p><b className="text-[#0A2A1A]">Henüz küçültülen dosya yok.</b> Yeni yüklemeler hemen, eskiler sunucu açıldıktan 15 dakika sonra sırayla küçültülür.</p>}
+                <p className="mt-1">
+                    {data.queued > 0 ? `Sırada ${number(data.queued)} dosya var. ` : ''}
+                    {data.rawKeepDays < 0
+                        ? 'Ham video yedekleri silinmiyor.'
+                        : `Ham video yedekleri ${number(data.rawKeepDays)} gün sonra siliniyor; izleme kopyaları kalıyor.`}
+                </p>
+            </div>
+            <Rows className="mt-3">
+                {kinds.map(x => (
+                    <div key={x.k} className="bg-[#F3F5F4] px-5 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+                        <div className="min-w-0">
+                            <p className="text-[15.5px] font-extrabold text-[#0A2A1A]">{KIND_LABEL[x.k]}</p>
+                            <p className="text-[13.5px] text-[#5B6570]">
+                                {number(x.done)} küçültüldü{x.kept ? ` · ${number(x.kept)} zaten küçüktü` : ''}{x.failed ? ` · ${number(x.failed)} olmadı` : ''}
+                            </p>
+                        </div>
+                        <p className="text-[15px] font-bold tabular-nums">
+                            {x.before > 0 ? `${bytesText(x.before)} → ${bytesText(x.after)}` : '—'}
+                        </p>
+                    </div>
+                ))}
+                {data.cache.enabled && (
+                    <div className="bg-[#F3F5F4] px-5 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+                        <div className="min-w-0">
+                            <p className="text-[15.5px] font-extrabold text-[#0A2A1A]">Sunucu önbelleği</p>
+                            <p className="text-[13.5px] text-[#5B6570]">Görseller ve tanıtım videoları depodan bir kez çekilir, sonra sunucu diskinden verilir</p>
+                        </div>
+                        <p className="text-[15px] font-bold tabular-nums">
+                            {number(data.cache.files || 0)} dosya · {bytesText(data.cache.bytes || 0)} / {bytesText(data.cache.limit || 0)}
+                        </p>
+                    </div>
+                )}
+            </Rows>
         </div>
     );
 };
@@ -269,6 +332,13 @@ const Storage: React.FC = () => {
                     hint="Hiçbir derse ya da kursa bağlı olmayan dosyalar: silinen derslerden, yarıda kalan işlemelerden, değiştirilen tanıtım videolarından kalanlar. Her gün kendiliğinden silinir. Son bir günde yüklenenlere ve işlenmeyi bekleyen videolara dokunulmaz."
                 >
                     <Orphans canDelete={can(P.SETTINGS_MANAGE)} onChanged={reload} />
+                </Block>
+
+                <Block
+                    title="Küçültme ve önbellek"
+                    hint="Kapak, profil ve kitap kapağı yüklenirken WebP'ye çevrilip küçültülür. Tanıtım videoları 720p'ye indirilir. Kitap dosyalarına dokunulmaz."
+                >
+                    <MediaSavings />
                 </Block>
 
                 {can(P.SETTINGS_MANAGE) && (
