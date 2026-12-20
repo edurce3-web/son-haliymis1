@@ -12,6 +12,7 @@ import BundleDeck, { Bundle } from '@/components/home/BundleDeck';
 import CategoryExplorer from '@/components/home/CategoryExplorer';
 import ShelfSection from '@/components/home/ShelfSection';
 import InstructorCall from '@/components/home/InstructorCall';
+import Deferred from '@/components/common/Deferred';
 
 interface HomeData {
     featured_courses: any[];
@@ -46,6 +47,8 @@ const GuestHome: React.FC = () => {
             if (!res.ok) throw new Error('Ana sayfa yüklenemedi');
             return res.json();
         },
+        // Vitrin dakikalar içinde değişmez; sayfaya her dönüşte yeniden istenmesin
+        staleTime: 5 * 60 * 1000,
     });
 
     useSeo({
@@ -94,7 +97,9 @@ const GuestHome: React.FC = () => {
                 Eskiden burada kategori kartları vardı; kategoriler zaten
                 aşağıdaki "Tüm kategoriler" bloğunda. Yerine panelden seçilen
                 kurslar, kendiliğinden yavaşça sağa kayarak. */}
-            <SpotlightCarousel courses={data?.spotlight_courses || []} />
+            <Deferred height={560}>
+                <SpotlightCarousel courses={data?.spotlight_courses || []} />
+            </Deferred>
 
             {/* ── Yeni ve ücretsiz kurslar ─────────────────────────────────
                 Üstteki ızgaralarla aynı kartı kullanıyor; tek fark yatay
@@ -113,23 +118,26 @@ const GuestHome: React.FC = () => {
                 />
             </div>
 
-            {/* ── Kurs paketleri ─────────────────────────────────────────── */}
-            <div className="mt-12">
-                <BundleDeck bundles={data?.bundles || []} />
-            </div>
+            {/* ── Aşağısı ekrana yaklaşınca çiziliyor ───────────────────── */}
+            <Deferred height={1400}>
+                {/* ── Kurs paketleri ─────────────────────────────────────── */}
+                <div className="mt-12">
+                    <BundleDeck bundles={data?.bundles || []} />
+                </div>
 
-            <div className="container px-4 pt-12 space-y-10">
-                <ShelfSection
-                    title="Ücretsiz başla"
-                    subtitle="Ödeme yapmadan izleyebileceğin kurslar"
-                    courses={data?.free_courses || []}
-                    href="/courses?free=1"
-                    columns={6}
-                    compactCards
-                />
-            </div>
+                <div className="container px-4 pt-12 space-y-10">
+                    <ShelfSection
+                        title="Ücretsiz başla"
+                        subtitle="Ödeme yapmadan izleyebileceğin kurslar"
+                        courses={data?.free_courses || []}
+                        href="/courses?free=1"
+                        columns={6}
+                        compactCards
+                    />
+                </div>
 
-            <CategoryExplorer title="Tüm kategoriler" />
+                <CategoryExplorer title="Tüm kategoriler" />
+            </Deferred>
 
             {/* ── Öğrenci yorumları ──────────────────────────────────────
                 Gerçek yorumlar; yoksa bölüm hiç çizilmiyor. Uydurma referans
@@ -198,7 +206,9 @@ const GuestHome: React.FC = () => {
             )}
 
             {/* ── Eğitmen çağrısı ────────────────────────────────────────── */}
-            <InstructorCall />
+            <Deferred height={900}>
+                <InstructorCall />
+            </Deferred>
         </div>
     );
 };

@@ -12,57 +12,122 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { NotificationProvider } from "@/contexts/NotificationContext";
 import ProtectedRoute from "@/components/auth/ProtectedRoute";
 import Home from "./pages/Home";
-
-import Learning from "./pages/Learning";
-import CoursePlayer from "./pages/CoursePlayer";
-import { CourseDetailPage } from "./pages/CourseDetailPage";
-import Cart from "./pages/Cart";
-import { Checkout } from "./pages/Checkout";
-import Login from "./pages/Login";
-import AuthCallback from "./pages/AuthCallback";
-import UserProfile from "./pages/UserProfile";
-import Register from "./pages/Register";
-import InstructorApplication from "./pages/InstructorApplication";
-import Pricing from "./pages/Pricing";
-import About from "./pages/About";
-import Contact from "./pages/Contact";
-import Privacy from "./pages/Privacy";
-import Help from "./pages/Help";
-import Terms from "./pages/Terms";
-import Instructor from "./pages/Instructor";
-import ProfessionalInstructorDashboard from './components/instructor/ProfessionalInstructorDashboard';
-
-import NotFound from "./pages/NotFound";
-import AllCourses from "./pages/AllCourses";
-import InstructorProfile from "./pages/InstructorProfile";
-import CategoryCoursesPage from "./pages/CategoryCoursesPage";
-import Favorites from "./pages/Favorites";
-import SearchResults from "./pages/SearchResults";
-import GamificationPage from "./pages/Gamification";
-import Certificates from "./pages/Certificates";
-import MyBooks from "./pages/MyBooks";
-
-import { CreateCourseInitial } from './pages/instructor/CreateCourseInitial';
-import { CreateBook } from './components/instructor/dashboard/CreateBook';
-import { EditBook } from './components/instructor/dashboard/EditBook';
-import AdvancedCourseCreator from './components/course/AdvancedCourseCreator';
-import VideoUploadProcessor from './components/course/VideoUploadProcessor';
-import CourseCollaborationHub from './components/course/CourseCollaborationHub';
-import CoursePreviewTester from './components/course/CoursePreviewTester';
-
-import BecomeInstructor from './pages/BecomeInstructor';
-import NotificationsPage from './pages/NotificationsPage';
-import MessagesPage from './pages/MessagesPage';
-import SettingsLayout from './pages/settings/SettingsLayout';
-import ProfileSettings from './pages/settings/ProfileSettings';
-import SecuritySettings from './pages/settings/SecuritySettings';
-import NotificationSettings from './pages/settings/NotificationSettings';
-import PaymentSettings from './pages/settings/PaymentSettings';
-import PurchaseHistorySettings from './pages/settings/PurchaseHistorySettings';
-import CloseAccountSettings from './pages/settings/CloseAccountSettings';
-
-import ForgotPassword from './pages/ForgotPassword';
 import ScrollToTop from './components/layout/ScrollToTop';
+
+/*
+ * Sayfalar ayrı parçalar hâlinde, yalnız açıldıklarında iniyor.
+ *
+ * Eskiden bütün site (eğitmen paneli, kurs oluşturucu, video oynatıcı,
+ * ödeme...) tek dosyadaydı: ana sayfaya giren biri ~2,7 MB kod indiriyordu.
+ * Ana sayfa doğrudan pakette; gerisi tıklanınca. En sık gidilen sayfalar
+ * (kurs listesi, kurs sayfası, giriş) tarayıcı boşa çıkınca arka planda
+ * önceden indiriliyor, tıklayınca bekleme olmasın.
+ */
+const pages = {
+  learning: () => import("./pages/Learning"),
+  coursePlayer: () => import("./pages/CoursePlayer"),
+  courseDetail: () => import("./pages/CourseDetailPage").then(m => ({ default: m.CourseDetailPage })),
+  cart: () => import("./pages/Cart"),
+  checkout: () => import("./pages/Checkout"),
+  login: () => import("./pages/Login"),
+  authCallback: () => import("./pages/AuthCallback"),
+  userProfile: () => import("./pages/UserProfile"),
+  register: () => import("./pages/Register"),
+  instructorApplication: () => import("./pages/InstructorApplication"),
+  pricing: () => import("./pages/Pricing"),
+  about: () => import("./pages/About"),
+  contact: () => import("./pages/Contact"),
+  privacy: () => import("./pages/Privacy"),
+  help: () => import("./pages/Help"),
+  terms: () => import("./pages/Terms"),
+  instructorDashboard: () => import('./components/instructor/ProfessionalInstructorDashboard'),
+  notFound: () => import("./pages/NotFound"),
+  allCourses: () => import("./pages/AllCourses"),
+  instructorProfile: () => import("./pages/InstructorProfile"),
+  categoryCourses: () => import("./pages/CategoryCoursesPage"),
+  favorites: () => import("./pages/Favorites"),
+  search: () => import("./pages/SearchResults"),
+  gamification: () => import("./pages/Gamification"),
+  certificates: () => import("./pages/Certificates"),
+  myBooks: () => import("./pages/MyBooks"),
+  createCourse: () => import('./pages/instructor/CreateCourseInitial'),
+  createBook: () => import('./components/instructor/dashboard/CreateBook'),
+  editBook: () => import('./components/instructor/dashboard/EditBook').then(m => ({ default: m.EditBook })),
+  courseCreator: () => import('./components/course/AdvancedCourseCreator'),
+  coursePreview: () => import('./components/course/CoursePreviewTester'),
+  becomeInstructor: () => import('./pages/BecomeInstructor'),
+  notifications: () => import('./pages/NotificationsPage'),
+  messages: () => import('./pages/MessagesPage'),
+  settings: () => import('./pages/settings/SettingsLayout'),
+  profileSettings: () => import('./pages/settings/ProfileSettings'),
+  securitySettings: () => import('./pages/settings/SecuritySettings'),
+  notificationSettings: () => import('./pages/settings/NotificationSettings'),
+  paymentSettings: () => import('./pages/settings/PaymentSettings'),
+  historySettings: () => import('./pages/settings/PurchaseHistorySettings'),
+  closeSettings: () => import('./pages/settings/CloseAccountSettings'),
+  forgotPassword: () => import('./pages/ForgotPassword'),
+};
+
+const Learning = lazyWithRetry(pages.learning);
+const CoursePlayer = lazyWithRetry(pages.coursePlayer);
+const CourseDetailPage = lazyWithRetry(pages.courseDetail);
+const Cart = lazyWithRetry(pages.cart);
+const Checkout = lazyWithRetry(pages.checkout);
+const Login = lazyWithRetry(pages.login);
+const AuthCallback = lazyWithRetry(pages.authCallback);
+const UserProfile = lazyWithRetry(pages.userProfile);
+const Register = lazyWithRetry(pages.register);
+const InstructorApplication = lazyWithRetry(pages.instructorApplication);
+const Pricing = lazyWithRetry(pages.pricing);
+const About = lazyWithRetry(pages.about);
+const Contact = lazyWithRetry(pages.contact);
+const Privacy = lazyWithRetry(pages.privacy);
+const Help = lazyWithRetry(pages.help);
+const Terms = lazyWithRetry(pages.terms);
+const ProfessionalInstructorDashboard = lazyWithRetry(pages.instructorDashboard);
+const NotFound = lazyWithRetry(pages.notFound);
+const AllCourses = lazyWithRetry(pages.allCourses);
+const InstructorProfile = lazyWithRetry(pages.instructorProfile);
+const CategoryCoursesPage = lazyWithRetry(pages.categoryCourses);
+const Favorites = lazyWithRetry(pages.favorites);
+const SearchResults = lazyWithRetry(pages.search);
+const GamificationPage = lazyWithRetry(pages.gamification);
+const Certificates = lazyWithRetry(pages.certificates);
+const MyBooks = lazyWithRetry(pages.myBooks);
+const CreateCourseInitial = lazyWithRetry(pages.createCourse);
+const CreateBook = lazyWithRetry(pages.createBook);
+const EditBook = lazyWithRetry(pages.editBook);
+const AdvancedCourseCreator = lazyWithRetry(pages.courseCreator);
+const CoursePreviewTester = lazyWithRetry(pages.coursePreview);
+const BecomeInstructor = lazyWithRetry(pages.becomeInstructor);
+const NotificationsPage = lazyWithRetry(pages.notifications);
+const MessagesPage = lazyWithRetry(pages.messages);
+const SettingsLayout = lazyWithRetry(pages.settings);
+const ProfileSettings = lazyWithRetry(pages.profileSettings);
+const SecuritySettings = lazyWithRetry(pages.securitySettings);
+const NotificationSettings = lazyWithRetry(pages.notificationSettings);
+const PaymentSettings = lazyWithRetry(pages.paymentSettings);
+const PurchaseHistorySettings = lazyWithRetry(pages.historySettings);
+const CloseAccountSettings = lazyWithRetry(pages.closeSettings);
+const ForgotPassword = lazyWithRetry(pages.forgotPassword);
+
+/** Tarayıcı boşa çıkınca en sık açılan sayfaları önceden indir. Veri tasarrufu açıksa hiç dokunma. */
+function prefetchCommonPages() {
+  if (typeof window === 'undefined') return;
+  const conn = (navigator as any).connection;
+  if (conn?.saveData || /(^|-)2g$/.test(conn?.effectiveType || '')) return;
+  const run = () => {
+    [pages.courseDetail, pages.allCourses, pages.categoryCourses, pages.login, pages.register, pages.search]
+      .forEach(load => load().catch(() => { /* tıklanınca yeniden denenir */ }));
+  };
+  const idle = (window as any).requestIdleCallback as undefined | ((cb: () => void, o?: { timeout: number }) => void);
+  // İlk görüntü ve ana sayfa verisi otursun diye biraz bekle
+  window.setTimeout(() => (idle ? idle(run, { timeout: 4000 }) : run()), 2500);
+}
+prefetchCommonPages();
+
+/** Sayfa parçası inerken: üst menü ve alt bilgi yerinde kalır, arada sakin bir boşluk. */
+const PageFallback = () => <div aria-busy="true" className="min-h-[70vh] bg-white" />;
 
 const LayoutWrapper = ({ children }: { children: React.ReactNode }) => {
   const location = useLocation();
@@ -103,7 +168,21 @@ const StaffPortal = lazyWithRetry(() => import('./staff/StaffPortal'));
 const STAFF_PATH = String((import.meta as any).env?.VITE_ADMIN_PATH || '').replace(/^\/+|\/+$/g, '');
 const staffPanelEnabled = STAFF_PATH.length >= 16;
 
-const queryClient = new QueryClient();
+/*
+ * Sunucu yükü: kullanıcı başka sekmeden dönünce sayfadaki bütün veriler
+ * yeniden istenmesin; hata olursa üç kez değil bir kez daha denensin.
+ * Sayfaya dönünce yenileme açık kalıyor, eğitmenin yeni kursu listede
+ * hemen görünsün. Seyrek değişen veriler (ana sayfa, katalog) kendi
+ * sorgularında daha uzun taze tutuluyor.
+ */
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
 const App = () => (
   // Hata sınırı en dışta: içeride yakalanmayan bir render hatası olursa
@@ -117,6 +196,7 @@ const App = () => (
         <AuthProvider>
           <NotificationProvider>
             <LayoutWrapper>
+              <Suspense fallback={<PageFallback />}>
               <Routes>
                 <Route path="/" element={<Home />} />
 
@@ -244,6 +324,7 @@ const App = () => (
                 <Route path="/course/:slug" element={<CourseDetailPage />} />
                 <Route path="*" element={<NotFound />} />
               </Routes>
+              </Suspense>
             </LayoutWrapper>
           </NotificationProvider>
         </AuthProvider>

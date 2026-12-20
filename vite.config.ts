@@ -26,5 +26,19 @@ export default defineConfig(({ mode }) => {
         "@": path.resolve(__dirname, "./src"),
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          // Her sayfanın kullandığı çekirdek kütüphaneler ayrı dosyada:
+          // site güncellenince değişmedikleri için tarayıcı önbellekten okur.
+          manualChunks(id: string) {
+            if (!id.includes("node_modules")) return undefined;
+            if (/[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@remix-run)[\\/]/.test(id)) return "react";
+            if (id.includes("@tanstack")) return "query";
+            return undefined;
+          },
+        },
+      },
+    },
   };
 });

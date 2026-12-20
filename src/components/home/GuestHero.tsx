@@ -24,9 +24,13 @@ interface HeroInstructor {
  * Misafir ana sayfasının üst bölümü: kayan vitrin.
  *
  * Beş slayt, her biri kendi renginde: platformun vaadi, üç büyük alan ve
- * eğitmen çağrısı. Sağda her slaytın kendi insan fotoğrafı (StockSnap, CC0) ve
- * üstüne binen çizim kartı durur; kurs kapağına dayanmaz, kapak yüklenmemiş
- * kurslar vitrini boş göstermesin.
+ * eğitmen çağrısı. Her slaytın insan fotoğrafı (StockSnap, CC0) bölümün
+ * parçası: geniş ekranda sağ yarıyı üstten alta ve sağ kenara kadar kaplar,
+ * sol kenarı zemin rengine erir; telefonda üstte kenardan kenara bant olur.
+ * Fotoğrafın kişi olmayan köşesine hareketli çizim kartı biner. Kurs kapağına
+ * dayanmaz, kapak yüklenmemiş kurslar vitrini boş göstermesin.
+ *
+ * Fotoğraflar sırayla iner: açılışta ilk ikisi, sonra her slaytta bir sonraki.
  *
  * Kendiliğinden 7 saniyede bir ilerler. Fare üstündeyken, klavyeyle
  * gezinilirken, sekme arka plandayken ve "durdur"a basılınca bekler.
@@ -86,7 +90,7 @@ const SLIDES: Slide[] = [
         cta: { label: 'Mühendislik kursları', to: '/courses/muhendislik-donanim' },
     },
     {
-        id: 'egitmen', tab: 'Eğitmen ol', bg: '#DCD3FF', fg: '#111827', scene: 'teach', photo: '/hero/egitmen.webp', focus: '62% 30%', sceneSide: 'left',
+        id: 'egitmen', tab: 'Eğitmen ol', bg: '#DCD3FF', fg: '#111827', scene: 'teach', photo: '/hero/egitmen.webp', focus: '46% 30%', sceneSide: 'right',
         title: <>Bildiğini öğret, <Mark color="#FFFFFF">kazanmaya</Mark> başla.</>,
         text: 'Kursunu hazırla, yayına al, satıldıkça kazan. Video işleme, ödeme ve sertifika bizde.',
         cta: { label: 'Eğitmen ol', to: '/become-instructor' },
@@ -172,6 +176,16 @@ export const GuestHero: React.FC<{
         if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) go(index + (dx < 0 ? 1 : -1));
     };
 
+    // Fotoğraflar sırayla iner: açılışta yalnız ilk ikisi, sonra her slaytta bir sonraki.
+    const [seen, setSeen] = useState<Set<number>>(() => new Set([0, 1]));
+    useEffect(() => {
+        setSeen(prev => {
+            const next = (index + 1) % SLIDES.length;
+            if (prev.has(index) && prev.has(next)) return prev;
+            return new Set([...prev, index, next]);
+        });
+    }, [index]);
+
     return (
         <section
             aria-roledescription="carousel"
@@ -188,85 +202,120 @@ export const GuestHero: React.FC<{
         >
             <style>{HERO_CSS}</style>
 
-            {/* Zemin düz kalmasın: renk değişirken yerinde duran iki büyük ışık */}
-            <div aria-hidden className="pointer-events-none absolute -top-48 -right-40 w-[760px] h-[760px] rounded-full bg-white/[0.13]" />
             <div aria-hidden className="pointer-events-none absolute -bottom-72 -left-56 w-[620px] h-[620px] rounded-full bg-black/[0.04]" />
 
-            <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 pt-9 sm:pt-14 lg:pt-16 pb-5 sm:pb-7">
-                <div className="grid [grid-template-areas:'s']">
-                    {SLIDES.map((s, i) => (
-                        <div
-                            key={s.id}
-                            id={`gh-slide-${s.id}`}
-                            ref={el => { slideRefs.current[i] = el; }}
-                            role="tabpanel"
-                            aria-roledescription="slide"
-                            aria-label={`${i + 1} / ${SLIDES.length}: ${s.tab}`}
-                            aria-hidden={i !== index}
-                            className={cn(
-                                '[grid-area:s] grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)] gap-6 sm:gap-8 lg:gap-12 items-center',
-                                'transition-opacity duration-500',
-                                i === index ? 'gh-on opacity-100' : 'opacity-0 pointer-events-none',
-                            )}
-                            style={{ color: s.fg }}
-                        >
-                            <SlideText slide={s} heading={i === 0 ? 'h1' : 'h2'} />
-                            <Visual slide={s} eager={i === 0} />
-                        </div>
-                    ))}
-                </div>
-
-                {/* Slayt düğmeleri: her birinin altında dolan süre çubuğu */}
-                <div className="mt-5 sm:mt-8 flex items-center gap-2 sm:gap-3">
+            {/* Fotoğraf bölümün kendisi: telefonda üstte kenardan kenara bant,
+                geniş ekranda sağ yarı, üstten alta. Kutu değil; kenarı zemine erir. */}
+            <div aria-hidden className="relative h-[250px] sm:h-[360px] lg:absolute lg:inset-y-0 lg:right-0 lg:left-1/2 lg:h-auto">
+                {SLIDES.map((s, i) => (
                     <div
-                        role="tablist"
-                        aria-label="Slaytlar"
-                        className="flex-1 min-w-0 flex gap-1.5 sm:gap-2"
-                        onKeyDown={onTabKey}
+                        key={s.id}
+                        className={cn(
+                            'absolute inset-0 overflow-hidden transition-opacity duration-700 ease-[cubic-bezier(0.23,1,0.32,1)]',
+                            i === index ? 'gh-on opacity-100' : 'opacity-0',
+                        )}
                     >
-                        {SLIDES.map((s, i) => {
-                            const active = i === index;
-                            return (
-                                <button
-                                    key={s.id}
-                                    ref={el => { tabsRef.current[i] = el; }}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={active}
-                                    aria-controls={`gh-slide-${s.id}`}
-                                    tabIndex={active ? 0 : -1}
-                                    aria-label={s.tab}
-                                    onClick={() => go(i)}
-                                    className={cn(
-                                        'group flex-1 min-w-0 text-left px-0.5 sm:px-1 pt-4 sm:pt-2 pb-4 sm:pb-2.5 transition-opacity duration-200',
-                                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-offset-0',
-                                        active ? 'opacity-100' : 'opacity-60 hover:opacity-100',
-                                    )}
-                                >
-                                    <span className="hidden sm:block text-[14.5px] font-bold whitespace-nowrap truncate">{s.tab}</span>
-                                    <span className="sm:mt-2 block h-[3px] rounded-full overflow-hidden" style={{ backgroundColor: `color-mix(in srgb, ${slide.fg} 22%, transparent)` }}>
-                                        {active && (
-                                            <span
-                                                key={round}
-                                                className={cn('block h-full rounded-full bg-current', !reduced && 'gh-fill')}
-                                                style={{ animationPlayState: paused ? 'paused' : 'running', animationDuration: `${DURATION}ms` }}
-                                                onAnimationEnd={() => go(index + 1)}
-                                            />
-                                        )}
-                                    </span>
-                                </button>
-                            );
-                        })}
+                        {seen.has(i) && (
+                            <img
+                                src={s.photo}
+                                alt=""
+                                width={960}
+                                height={640}
+                                decoding="async"
+                                draggable={false}
+                                {...(i === 0 ? { fetchpriority: 'high' } : {})}
+                                className="gh-photo absolute inset-0 w-full h-full object-cover select-none"
+                                style={{ objectPosition: s.focus }}
+                            />
+                        )}
+                        {/* Kenar zemine karışsın: telefonda alttan, geniş ekranda soldan */}
+                        <div className="absolute inset-0 lg:hidden" style={{ background: `linear-gradient(0deg, ${s.bg} 0%, transparent 38%)` }} />
+                        <div className="absolute inset-0 hidden lg:block" style={{ background: `linear-gradient(90deg, ${s.bg} 0%, transparent 22%)` }} />
+                        {i === index && (
+                            <Stage className={cn('hidden lg:block absolute bottom-[7%] w-[60%] h-[52%]', s.sceneSide === 'left' ? 'left-[4%]' : 'right-[4%]')}>
+                                <SceneView scene={s.scene} />
+                            </Stage>
+                        )}
+                    </div>
+                ))}
+            </div>
+
+            <div className="relative mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 pt-2 sm:pt-6 lg:pt-0 pb-5 sm:pb-7 lg:pb-8 lg:min-h-[600px] xl:min-h-[640px] lg:grid lg:grid-cols-2 lg:gap-16">
+                <div className="flex flex-col min-w-0">
+                    <div className="grid [grid-template-areas:'s'] lg:flex-1 lg:items-center lg:py-14">
+                        {SLIDES.map((s, i) => (
+                            <div
+                                key={s.id}
+                                id={`gh-slide-${s.id}`}
+                                ref={el => { slideRefs.current[i] = el; }}
+                                role="tabpanel"
+                                aria-roledescription="slide"
+                                aria-label={`${i + 1} / ${SLIDES.length}: ${s.tab}`}
+                                aria-hidden={i !== index}
+                                className={cn(
+                                    '[grid-area:s] self-center transition-opacity duration-500',
+                                    i === index ? 'gh-on opacity-100' : 'opacity-0 pointer-events-none',
+                                )}
+                                style={{ color: s.fg }}
+                            >
+                                <SlideText slide={s} heading={i === 0 ? 'h1' : 'h2'} />
+                            </div>
+                        ))}
                     </div>
 
-                    <div className="shrink-0 flex items-center gap-1.5">
-                        <CtrlButton label="Önceki slayt" onClick={() => go(index - 1)} fg={slide.fg}><ChevronLeft className="w-5 h-5" /></CtrlButton>
-                        <CtrlButton label="Sonraki slayt" onClick={() => go(index + 1)} fg={slide.fg}><ChevronRight className="w-5 h-5" /></CtrlButton>
-                        {!reduced && (
-                            <CtrlButton label={stopped ? 'Slaytları oynat' : 'Slaytları durdur'} onClick={() => setStopped(v => !v)} fg={slide.fg}>
-                                {stopped ? <Play className="w-4 h-4 fill-current" /> : <Pause className="w-4 h-4 fill-current" />}
-                            </CtrlButton>
-                        )}
+                    {/* Slayt düğmeleri: her birinin altında dolan süre çubuğu */}
+                    <div className="mt-5 sm:mt-8 lg:mt-0 flex items-center gap-2 sm:gap-3">
+                        <div
+                            role="tablist"
+                            aria-label="Slaytlar"
+                            className="flex-1 min-w-0 flex gap-1.5 sm:gap-2"
+                            onKeyDown={onTabKey}
+                        >
+                            {SLIDES.map((s, i) => {
+                                const active = i === index;
+                                return (
+                                    <button
+                                        key={s.id}
+                                        ref={el => { tabsRef.current[i] = el; }}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={active}
+                                        aria-controls={`gh-slide-${s.id}`}
+                                        tabIndex={active ? 0 : -1}
+                                        aria-label={s.tab}
+                                        onClick={() => go(i)}
+                                        className={cn(
+                                            'group flex-1 min-w-0 text-left px-0.5 sm:px-1 pt-4 sm:pt-2 pb-4 sm:pb-2.5 transition-opacity duration-200',
+                                            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current focus-visible:ring-offset-0',
+                                            active ? 'opacity-100' : 'opacity-60 hover:opacity-100',
+                                        )}
+                                    >
+                                        <span className="hidden sm:block lg:hidden xl:block text-[14px] font-bold whitespace-nowrap truncate">{s.tab}</span>
+                                        <span className="sm:mt-2 lg:mt-0 xl:mt-2 block h-[3px] rounded-full overflow-hidden" style={{ backgroundColor: `color-mix(in srgb, ${slide.fg} 22%, transparent)` }}>
+                                            {active && (
+                                                <span
+                                                    key={round}
+                                                    className={cn('block h-full rounded-full bg-current', !reduced && 'gh-fill')}
+                                                    style={{ animationPlayState: paused ? 'paused' : 'running', animationDuration: `${DURATION}ms` }}
+                                                    onAnimationEnd={() => go(index + 1)}
+                                                />
+                                            )}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <div className="shrink-0 flex items-center gap-1.5">
+                            {/* Geniş ekranda sekme adları tıklanıyor; oklar sekmelere yer açsın diye gizli */}
+                            <CtrlButton label="Önceki slayt" onClick={() => go(index - 1)} fg={slide.fg} className="lg:hidden"><ChevronLeft className="w-5 h-5" /></CtrlButton>
+                            <CtrlButton label="Sonraki slayt" onClick={() => go(index + 1)} fg={slide.fg} className="lg:hidden"><ChevronRight className="w-5 h-5" /></CtrlButton>
+                            {!reduced && (
+                                <CtrlButton label={stopped ? 'Slaytları oynat' : 'Slaytları durdur'} onClick={() => setStopped(v => !v)} fg={slide.fg}>
+                                    {stopped ? <Play className="w-4 h-4 fill-current" /> : <Pause className="w-4 h-4 fill-current" />}
+                                </CtrlButton>
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -274,13 +323,13 @@ export const GuestHero: React.FC<{
     );
 };
 
-const CtrlButton: React.FC<{ label: string; onClick: () => void; fg: string; children: React.ReactNode }> = ({ label, onClick, fg, children }) => (
+const CtrlButton: React.FC<{ label: string; onClick: () => void; fg: string; className?: string; children: React.ReactNode }> = ({ label, onClick, fg, className, children }) => (
     <button
         type="button"
         aria-label={label}
         title={label}
         onClick={onClick}
-        className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center transition-[background-color,transform] duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
+        className={cn(className, "w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center transition-[background-color,transform] duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current")}
         style={{ backgroundColor: `color-mix(in srgb, ${fg} 12%, transparent)` }}
     >
         {children}
@@ -292,7 +341,7 @@ const SlideText: React.FC<{ slide: Slide; heading: 'h1' | 'h2' }> = ({ slide, he
     const cat = slide.category ? CATEGORY_TREE.find(c => c.slug === slide.category) : null;
     return (
         <div className="min-w-0 max-w-[620px]">
-            <Heading className="gh-rise font-montserrat text-[34px] sm:text-[50px] lg:text-[60px] leading-[1.04] font-extrabold tracking-[-0.04em] text-balance" style={{ ['--d' as string]: '0ms' }}>
+            <Heading className="gh-rise font-montserrat text-[34px] sm:text-[50px] lg:text-[48px] xl:text-[58px] leading-[1.04] font-extrabold tracking-[-0.04em] text-balance" style={{ ['--d' as string]: '0ms' }}>
                 {slide.title}
             </Heading>
             <p
@@ -338,39 +387,6 @@ const SlideText: React.FC<{ slide: Slide; heading: 'h1' | 'h2' }> = ({ slide, he
                     </Link>
                 )}
             </div>
-        </div>
-    );
-};
-
-/**
- * Sağ taraf: büyük insan fotoğrafı ve üstüne binen hareketli çizim kartı.
- * Kart, kişinin olmadığı köşeye oturur; yüz hiç kapanmaz. Telefonda kart
- * okunamayacak kadar küçüleceği için yalnız fotoğraf görünür.
- */
-const Visual: React.FC<{ slide: Slide; eager: boolean }> = ({ slide, eager }) => {
-    const left = slide.sceneSide === 'left';
-    return (
-        <div aria-hidden className="relative h-[240px] sm:h-[420px] lg:h-[480px]">
-            <div className={cn(
-                'absolute inset-0 overflow-hidden bg-black/10',
-                left ? 'sm:left-[16%]' : 'sm:right-[16%]',
-                'sm:bottom-[9%]',
-            )}>
-                <img
-                    src={slide.photo}
-                    alt=""
-                    width={960}
-                    height={640}
-                    loading={eager ? 'eager' : 'lazy'}
-                    decoding="async"
-                    draggable={false}
-                    className="gh-photo w-full h-full object-cover select-none"
-                    style={{ objectPosition: slide.focus }}
-                />
-            </div>
-            <Stage className={cn('hidden sm:block absolute bottom-0 w-[64%] h-[60%]', left ? 'left-0' : 'right-0')}>
-                <SceneView scene={slide.scene} />
-            </Stage>
         </div>
     );
 };

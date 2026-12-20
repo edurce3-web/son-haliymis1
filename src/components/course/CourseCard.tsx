@@ -220,6 +220,8 @@ export const CourseCard = ({ course, isAuthenticated: propIsAuth }: CourseCardPr
             <img
               src={imgSrc}
               alt={course.title}
+              loading="lazy"
+              decoding="async"
               className={cn("w-full h-full object-cover transition-transform duration-500", imgLoaded ? "opacity-100" : "opacity-0")}
               onLoad={() => setImgLoaded(true)}
               onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder-course.jpg"; }}
