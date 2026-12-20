@@ -46,6 +46,89 @@ const Rules: React.FC<{ rules: any; onSaved: () => void }> = ({ rules, onSaved }
     );
 };
 
+const isDelete = (word: string) => ['SIL', 'SİL'].includes(word.trim().toLocaleUpperCase('tr-TR'));
+
+/** Hiçbir ders ya da kursun göstermediği video dosyaları. */
+const Orphans: React.FC<{ canDelete: boolean; onChanged: () => void }> = ({ canDelete, onChanged }) => {
+    const { data, error, reload } = useLoad(() => staffApi.storageOrphans(), []);
+    const [busy, setBusy] = useState<'scan' | 'delete' | null>(null);
+    const [word, setWord] = useState('');
+
+    const go = async (kind: 'scan' | 'delete') => {
+        setBusy(kind);
+        try {
+            const r = kind === 'scan' ? await staffApi.scanOrphans() : await staffApi.deleteOrphans();
+            if (!r.done) toast.info('Çok dosya var, iş sürüyor. Birkaç dakika sonra yenile.');
+            else if (kind === 'delete') toast.success(r.report?.deleted ? `${number(r.report.deleted)} dosya silindi` : 'Silinecek dosya yoktu');
+            else toast.success(r.report?.buckets.some(b => b.orphans) ? 'Tarandı' : 'Sahipsiz dosya yok');
+            setWord('');
+            reload();
+            if (kind === 'delete') onChanged();
+        } catch (e: any) { toast.error(e.message); } finally { setBusy(null); }
+    };
+
+    if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
+    if (!data) return <Loading rows={2} />;
+
+    const last = data.last;
+    // Son tarama son temizlikten yeniyse onu göster; değilse son temizlikten sonra kalanı
+    const view = data.scan && (!last || data.scan.at > last.at) ? data.scan : last;
+    const rows = view?.buckets.filter(b => b.bucket in BUCKET) || [];
+    const waiting = view ? rows.reduce((s, b) => s + (b.orphans - b.deleted), 0) : 0;
+    const waitingBytes = view ? rows.reduce((s, b) => s + (b.bytes - b.deletedBytes), 0) : 0;
+    const suspicious = rows.filter(b => b.suspicious && b.deleted < b.orphans);
+
+    return (
+        <div>
+            <div className="bg-[#F3F5F4] px-5 py-4 text-[15px] leading-relaxed text-[#374151]">
+                {last
+                    ? <p><b className="text-[#0A2A1A]">Son temizlik {ago(last.at)}.</b> {last.deleted ? `${number(last.deleted)} dosya silindi (${bytesText(last.deletedBytes)}).` : 'Silinecek dosya yoktu.'}</p>
+                    : <p><b className="text-[#0A2A1A]">Henüz temizlik yapılmadı.</b> Sunucu açıldıktan 20 dakika sonra ilk temizlik kendiliğinden yapılır.</p>}
+                {view?.failed.length ? <p className="mt-1">{view.failed.map(b => BUCKET[b]?.label || b).join(', ')} okunamadı; bir sonraki turda yeniden denenecek.</p> : null}
+            </div>
+
+            {suspicious.length > 0 && (
+                <div className="mt-3">
+                    <Notice tone="warn" title="Bazı dosyalar kendiliğinden silinmedi">
+                        {suspicious.map(b => BUCKET[b.bucket]?.label || b.bucket).join(', ')} deposundaki dosyaların yarısından çoğu sahipsiz göründü. Bu beklenmedik olduğu için dokunulmadı. Derslerin videoları açılıyorsa sorun yoktur, aşağıdan silebilirsin.
+                    </Notice>
+                </div>
+            )}
+
+            {view && rows.length > 0 && (
+                <Rows className="mt-3">
+                    {rows.map(b => {
+                        const left = b.orphans - b.deleted;
+                        return (
+                            <div key={b.bucket} className="bg-[#F3F5F4] px-5 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+                                <div className="min-w-0">
+                                    <p className="text-[15.5px] font-extrabold text-[#0A2A1A]">{BUCKET[b.bucket].label}</p>
+                                    <p className="text-[13.5px] text-[#5B6570]">{number(b.scanned)} dosyaya bakıldı</p>
+                                </div>
+                                <p className="text-[15px] font-bold tabular-nums">
+                                    {left > 0 ? `${number(left)} sahipsiz · ${bytesText(b.bytes - b.deletedBytes)}` : <span className="text-[#1B7A43]">Temiz</span>}
+                                </p>
+                            </div>
+                        );
+                    })}
+                </Rows>
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+                <Button variant="ghost" disabled={!!busy} onClick={() => go('scan')}>{busy === 'scan' ? 'Taranıyor' : 'Şimdi tara'}</Button>
+                {canDelete && waiting > 0 && (
+                    <>
+                        <input value={word} onChange={e => setWord(e.target.value)} placeholder='Onay için "SİL" yaz' aria-label="Onay için SİL yaz" className={`${inputClass} max-w-[220px]`} />
+                        <Button variant="danger" disabled={!!busy || !isDelete(word)} onClick={() => go('delete')}>
+                            {busy === 'delete' ? 'Siliniyor' : `${number(waiting)} dosyayı sil (${bytesText(waitingBytes)})`}
+                        </Button>
+                    </>
+                )}
+            </div>
+        </div>
+    );
+};
+
 const Storage: React.FC = () => {
     const { can } = usePanel();
     const { data, error, reload } = useLoad(() => staffApi.storage(), []);
@@ -180,6 +263,13 @@ const Storage: React.FC = () => {
                         </Block>
                     )}
                 </div>
+
+                <Block
+                    title="Sahipsiz video dosyaları"
+                    hint="Hiçbir derse ya da kursa bağlı olmayan dosyalar: silinen derslerden, yarıda kalan işlemelerden, değiştirilen tanıtım videolarından kalanlar. Her gün kendiliğinden silinir. Son bir günde yüklenenlere ve işlenmeyi bekleyen videolara dokunulmaz."
+                >
+                    <Orphans canDelete={can(P.SETTINGS_MANAGE)} onChanged={reload} />
+                </Block>
 
                 {can(P.SETTINGS_MANAGE) && (
                     <Block title="iDrive kuralı" hint="iDrive'ın sitesinde yazan: duran verinin 3 katına kadar indirme ücretsiz, fazlası GB başına 0,01 dolar. Senin planın farklıysa buradan düzelt.">

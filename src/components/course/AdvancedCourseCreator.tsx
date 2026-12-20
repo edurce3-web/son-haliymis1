@@ -896,7 +896,7 @@ export default function AdvancedCourseCreator() {
     { key: 'title', label: 'Kurs başlığı', hint: 'Temel bilgiler', step: 1, ok: Boolean(courseData.title?.trim()) },
     { key: 'subtitle', label: 'Alt başlık', hint: 'Temel bilgiler', step: 1, ok: Boolean(courseData.subtitle?.trim()) },
     { key: 'cover', label: 'Kapak görseli', hint: 'Temel bilgiler', step: 1, ok: Boolean(courseData.coverImage?.cdnPath) },
-    { key: 'preview', label: 'Kurs tanıtım videosu', hint: 'Temel bilgiler', step: 1, ok: Boolean(courseData.previewVideo?.cdnPath) },
+    // Tanıtım videosu şimdilik isteğe bağlı (19 Aralık 2026)
     {
       key: 'duration',
       label: `En az ${MIN_TOTAL_VIDEO_MINUTES} dakika ders videosu`,
@@ -2123,7 +2123,7 @@ export default function AdvancedCourseCreator() {
                 <div>
                   <div className="flex items-baseline justify-between mb-2">
                     <Label className="text-[14px] font-bold text-[#00201d]">Tanıtım videosu</Label>
-                    <span className="text-[12px] text-[#6b827f]">1–2 dakika yeterli</span>
+                    <span className="text-[12px] text-[#6b827f]">İsteğe bağlı · 1–2 dakika yeterli</span>
                   </div>
                   <div
                     role="button"

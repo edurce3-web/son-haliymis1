@@ -118,6 +118,16 @@ const qs = (params: Record<string, string | number | undefined> = {}) =>
 type Params = Record<string, string | number | undefined>;
 
 /** Silmeden önce sunucunun verdiği özet: kaybolacaklar ve engeller. */
+/** Depodaki sahipsiz dosya taraması ya da temizliği. */
+export interface OrphanReport {
+    at: string;
+    mode: 'scan' | 'manual' | 'auto';
+    failed: string[];
+    deleted: number;
+    deletedBytes: number;
+    buckets: Array<{ bucket: string; scanned: number; orphans: number; bytes: number; suspicious: boolean; deleted: number; deletedBytes: number }>;
+}
+
 export interface DeleteCheck {
     info: Record<string, number>;
     blockers: string[];
@@ -191,6 +201,9 @@ export const staffApi = {
     storage: () => request<any>('/storage'),
     measureStorage: () => request<{ done: boolean; failed?: string[] }>('/storage/measure', { method: 'POST' }),
     saveStorageRules: (rules: Record<string, unknown>) => request<any>('/storage/rules', { method: 'PUT', body: rules }),
+    storageOrphans: () => request<{ last: OrphanReport | null; scan: OrphanReport | null }>('/storage/orphans'),
+    scanOrphans: () => request<{ done: boolean; report?: OrphanReport }>('/storage/orphans/scan', { method: 'POST' }),
+    deleteOrphans: () => request<{ done: boolean; report?: OrphanReport }>('/storage/orphans/delete', { method: 'POST', body: { confirm: 'SIL' } }),
 
     decideCourse: (id: number, decision: string, note: string) =>
         request(`/courses/${id}/decision`, { method: 'POST', body: { decision, note } }),
