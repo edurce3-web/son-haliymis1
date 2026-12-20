@@ -24,8 +24,9 @@ interface HeroInstructor {
  * Misafir ana sayfasının üst bölümü: kayan vitrin.
  *
  * Beş slayt, her biri kendi renginde: platformun vaadi, üç büyük alan ve
- * eğitmen çağrısı. Sağdaki sahneler çizimdir, kurs kapağına dayanmaz; kapak
- * yüklenmemiş kurslar vitrini boş göstermesin.
+ * eğitmen çağrısı. Sağda her slaytın kendi insan fotoğrafı (StockSnap, CC0) ve
+ * üstüne binen çizim kartı durur; kurs kapağına dayanmaz, kapak yüklenmemiş
+ * kurslar vitrini boş göstermesin.
  *
  * Kendiliğinden 7 saniyede bir ilerler. Fare üstündeyken, klavyeyle
  * gezinilirken, sekme arka plandayken ve "durdur"a basılınca bekler.
@@ -50,36 +51,42 @@ interface Slide {
     more?: { label: string; to: string };
     category?: string;
     scene: Scene;
+    /** Sağdaki insan fotoğrafı; çizim kartı fotoğrafın boş tarafına biner. */
+    photo: string;
+    /** object-position: yüz kırpılmasın */
+    focus: string;
+    /** Çizim kartı hangi köşede dursun (kişinin olmadığı taraf) */
+    sceneSide: 'left' | 'right';
 }
 
 const SLIDES: Slide[] = [
     {
-        id: 'basla', tab: 'Başla', bg: '#1B7A43', fg: '#FFFFFF', scene: 'player',
+        id: 'basla', tab: 'Başla', bg: '#1B7A43', fg: '#FFFFFF', scene: 'player', photo: '/hero/basla.webp', focus: '68% 30%', sceneSide: 'left',
         title: <>Yeni bir beceri, <Mark color="#0E5A30">bir kurs</Mark> uzağında.</>,
         text: 'Alanında çalışan eğitmenlerden Türkçe kurslar. Bir kez öde, istediğin zaman izle, bitirince sertifikanı al.',
         cta: { label: 'Kursları keşfet', to: '/courses' },
         more: { label: 'Ücretsiz kurslar', to: '/courses?free=1' },
     },
     {
-        id: 'yazilim', tab: 'Yazılım', bg: '#FFD24D', fg: '#111827', scene: 'code', category: 'yazilim-teknoloji',
+        id: 'yazilim', tab: 'Yazılım', bg: '#FFD24D', fg: '#111827', scene: 'code', photo: '/hero/yazilim.webp', focus: '34% 30%', sceneSide: 'right', category: 'yazilim-teknoloji',
         title: <>Kod yazmayı <Mark color="#FFFFFF">yazarak</Mark> öğren.</>,
         text: 'Web geliştirmeden yapay zekâya, yazılımın her alanında adım adım ilerleyen kurslar.',
         cta: { label: 'Yazılım kursları', to: '/courses/yazilim-teknoloji' },
     },
     {
-        id: 'tasarim', tab: 'Tasarım', bg: '#FFA48F', fg: '#111827', scene: 'canvas', category: 'tasarim-gorsel-sanatlar',
+        id: 'tasarim', tab: 'Tasarım', bg: '#FFA48F', fg: '#111827', scene: 'canvas', photo: '/hero/tasarim.webp', focus: '22% 30%', sceneSide: 'right', category: 'tasarim-gorsel-sanatlar',
         title: <>Tasarımda <Mark color="#FFFFFF">kendi dilini</Mark> bul.</>,
         text: 'Grafik tasarım, illüstrasyon, arayüz ve fotoğraf. Araçları öğren, kendi işini üret.',
         cta: { label: 'Tasarım kursları', to: '/courses/tasarim-gorsel-sanatlar' },
     },
     {
-        id: 'muhendislik', tab: 'Mühendislik', bg: '#A9D8FF', fg: '#111827', scene: 'circuit', category: 'muhendislik-donanim',
+        id: 'muhendislik', tab: 'Mühendislik', bg: '#A9D8FF', fg: '#111827', scene: 'circuit', photo: '/hero/muhendislik.webp', focus: '58% 30%', sceneSide: 'left', category: 'muhendislik-donanim',
         title: <>Sahada <Mark color="#FFFFFF">işe yarayan</Mark> mühendislik.</>,
         text: 'Elektrik tesisatından otomasyona, elektronikten makineye; uygulayarak anlatılan konular.',
         cta: { label: 'Mühendislik kursları', to: '/courses/muhendislik-donanim' },
     },
     {
-        id: 'egitmen', tab: 'Eğitmen ol', bg: '#DCD3FF', fg: '#111827', scene: 'teach',
+        id: 'egitmen', tab: 'Eğitmen ol', bg: '#DCD3FF', fg: '#111827', scene: 'teach', photo: '/hero/egitmen.webp', focus: '62% 30%', sceneSide: 'left',
         title: <>Bildiğini öğret, <Mark color="#FFFFFF">kazanmaya</Mark> başla.</>,
         text: 'Kursunu hazırla, yayına al, satıldıkça kazan. Video işleme, ödeme ve sertifika bizde.',
         cta: { label: 'Eğitmen ol', to: '/become-instructor' },
@@ -204,9 +211,7 @@ export const GuestHero: React.FC<{
                             style={{ color: s.fg }}
                         >
                             <SlideText slide={s} heading={i === 0 ? 'h1' : 'h2'} />
-                            <Stage className="h-[250px] sm:h-[360px] lg:h-[460px]">
-                                <SceneView scene={s.scene} />
-                            </Stage>
+                            <Visual slide={s} eager={i === 0} />
                         </div>
                     ))}
                 </div>
@@ -338,6 +343,39 @@ const SlideText: React.FC<{ slide: Slide; heading: 'h1' | 'h2' }> = ({ slide, he
 };
 
 /**
+ * Sağ taraf: büyük insan fotoğrafı ve üstüne binen hareketli çizim kartı.
+ * Kart, kişinin olmadığı köşeye oturur; yüz hiç kapanmaz. Telefonda kart
+ * okunamayacak kadar küçüleceği için yalnız fotoğraf görünür.
+ */
+const Visual: React.FC<{ slide: Slide; eager: boolean }> = ({ slide, eager }) => {
+    const left = slide.sceneSide === 'left';
+    return (
+        <div aria-hidden className="relative h-[240px] sm:h-[420px] lg:h-[480px]">
+            <div className={cn(
+                'absolute inset-0 overflow-hidden bg-black/10',
+                left ? 'sm:left-[16%]' : 'sm:right-[16%]',
+                'sm:bottom-[9%]',
+            )}>
+                <img
+                    src={slide.photo}
+                    alt=""
+                    width={960}
+                    height={640}
+                    loading={eager ? 'eager' : 'lazy'}
+                    decoding="async"
+                    draggable={false}
+                    className="gh-photo w-full h-full object-cover select-none"
+                    style={{ objectPosition: slide.focus }}
+                />
+            </div>
+            <Stage className={cn('hidden sm:block absolute bottom-0 w-[64%] h-[60%]', left ? 'left-0' : 'right-0')}>
+                <SceneView scene={slide.scene} />
+            </Stage>
+        </div>
+    );
+};
+
+/**
  * Sahneler sabit ölçüde çizilir (540 x 440) ve kutuya sığacak kadar küçülür;
  * telefonda da aynı resim görünür, yalnız küçük.
  */
@@ -354,7 +392,7 @@ const Stage: React.FC<{ className?: string; children: React.ReactNode }> = ({ cl
         return () => ro.disconnect();
     }, []);
     return (
-        <div ref={ref} aria-hidden className={cn('relative w-full', className)}>
+        <div ref={ref} aria-hidden className={cn('w-full', className)}>
             <div
                 className="absolute left-1/2 top-1/2"
                 style={{ width: STAGE_W, height: STAGE_H, marginLeft: -STAGE_W / 2, marginTop: -STAGE_H / 2, transform: `scale(${scale})` }}
@@ -614,10 +652,12 @@ const HERO_CSS = `
 @keyframes gh-wire { from { stroke-dashoffset: 940; } to { stroke-dashoffset: 0; } }
 @keyframes gh-switch { from { transform: rotate(-28deg); } to { transform: rotate(0); } }
 @keyframes gh-bulb { to { fill: #FFD24D; filter: drop-shadow(0 0 14px rgba(245,158,11,0.75)); } }
+@keyframes gh-photo { from { transform: scale(1.08); } to { transform: scale(1); } }
 @keyframes gh-mark { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 .gh .gh-fill { transform-origin: left; animation-name: gh-fill; animation-timing-function: linear; animation-fill-mode: both; }
 
+.gh-on .gh-photo { animation: gh-photo 7600ms cubic-bezier(0.25,1,0.5,1) both; }
 .gh-on .gh-rise { animation: gh-rise 760ms cubic-bezier(0.16,1,0.3,1) var(--d, 0ms) both; }
 .gh-on .gh-mark { transform-origin: left; animation: gh-mark 620ms cubic-bezier(0.23,1,0.32,1) 380ms both; }
 .gh-on .gh-pop { animation: gh-pop 720ms cubic-bezier(0.16,1,0.3,1) var(--d, 0ms) both; }
@@ -644,7 +684,7 @@ const HERO_CSS = `
 .gh-switch { transform-box: fill-box; transform-origin: left center; }
 
 @media (prefers-reduced-motion: reduce) {
-  .gh-on .gh-rise, .gh-on .gh-mark, .gh-on .gh-pop, .gh-on .gh-pop-sm, .gh-on .gh-slide-in, .gh-on .gh-fade,
+  .gh-on .gh-photo, .gh-on .gh-rise, .gh-on .gh-mark, .gh-on .gh-pop, .gh-on .gh-pop-sm, .gh-on .gh-slide-in, .gh-on .gh-fade,
   .gh-on .gh-grow-x, .gh-on .gh-grow-y, .gh-on .gh-check, .gh-on .gh-eq, .gh-on .gh-breathe, .gh-on .gh-type,
   .gh-on .gh-caret, .gh-on .gh-shape, .gh-on .gh-cursor, .gh-on .gh-wire, .gh-on .gh-switch, .gh-on .gh-rays { animation: none; }
   .gh-on .gh-type { width: calc(var(--n) * 1ch); }
