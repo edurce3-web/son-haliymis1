@@ -79,10 +79,10 @@ export function useCatalogBundles(opts: { categorySlug?: string; categoryName?: 
 export const BundleStrip: React.FC<{ bundles: Bundle[]; title: string }> = ({ bundles, title }) => {
     if (!bundles.length) return null;
     return (
-        <section aria-label={title} className="col-span-full  bg-[#EEFBF3] px-4 sm:px-5 py-4">
+        <section aria-label={title} className="col-span-full bg-[#F5F6F8] px-4 sm:px-6 py-5 sm:py-6">
             <div className="flex items-baseline justify-between gap-3 mb-3">
-                <h2 className="text-[16px] sm:text-[17px] font-extrabold tracking-[-0.01em] text-[#0A2A1A]">{title}</h2>
-                <span className="hidden sm:inline text-[12.5px] font-semibold text-[#1B7A43]">Tek tek almaktan daha uygun</span>
+                <h2 className="text-[17px] sm:text-[19px] font-extrabold tracking-[-0.02em] text-[#111827]">{title}</h2>
+                <span className="hidden sm:inline text-[13px] font-semibold text-[#4B5563]">Tek tek almaktan daha uygun</span>
             </div>
             <div className="flex gap-3 overflow-x-auto snap-x -mx-4 px-4 sm:mx-0 sm:px-0 pb-0.5 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
                 {bundles.map(b => <BundleTile key={b.id} bundle={b} />)}
@@ -170,13 +170,13 @@ export const InstructorRow: React.FC<{ instructors: Array<{ id: number; name: st
     if (instructors.length < 2) return null;
     return (
         <section className="mt-12">
-            <h2 className="text-[16px] font-extrabold text-[#111827] mb-3">{`${scope} eğitmenleri`}</h2>
+            <h2 className="text-[19px] font-extrabold tracking-[-0.02em] text-[#111827] mb-4">{`${scope} eğitmenleri`}</h2>
             <div className="flex gap-2 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
                 {instructors.map(ins => (
                     <Link
                         key={ins.id}
                         to={`/instructors/${ins.id}`}
-                        className="shrink-0 flex items-center gap-2.5 h-12 pl-1.5 pr-4  bg-[#F5F6F8] hover:bg-[#EEFBF3] transition-colors"
+                        className="shrink-0 flex items-center gap-2.5 h-14 pl-2 pr-5 bg-[#F5F6F8] hover:bg-[#E9ECEF] transition-colors"
                     >
                         <span className="w-9 h-9  bg-[#B2F0C8] text-[#134D30] text-[12px] font-extrabold flex items-center justify-center">
                             {ins.name.split(/\s+/).map(p => p[0]).slice(0, 2).join('').toLocaleUpperCase('tr-TR')}

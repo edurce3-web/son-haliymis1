@@ -3,14 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { API_BASE_URL } from '@/lib/api';
 import { useSeo } from '@/hooks/useSeo';
 import { cn } from '@/lib/utils';
-import {
-    SlidersHorizontal, X, ChevronDown, Check, LayoutGrid, Rows3,
-} from 'lucide-react';
+import { SlidersHorizontal, X, ChevronDown, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import CatalogFilters, { type CatalogFacets, type FilterState, type FacetCategory } from './CatalogFilters';
 import { type CatalogCourse } from './CatalogCourseCard';
 import { MiniCourseCard } from './MiniCourseCard';
-import { CatalogBoard } from './CatalogBoard';
 import { useCategoryNav } from '@/hooks/useCategoryNav';
 import { useOwnedCourses } from '@/hooks/useOwnedCourses';
 import { CATEGORY_TREE } from '@/data/categoryTree';
@@ -62,13 +59,6 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
     const [loading, setLoading] = useState(true);
     const [notFound, setNotFound] = useState(false);
     const [showMobileFilters, setShowMobileFilters] = useState(false);
-    const [view, setView] = useState<'grid' | 'row'>(() => {
-        try { return localStorage.getItem('catalog-view') === 'row' ? 'row' : 'grid'; } catch { return 'grid'; }
-    });
-    const changeView = (v: 'grid' | 'row') => {
-        setView(v);
-        try { localStorage.setItem('catalog-view', v); } catch { /* yok say */ }
-    };
 
     // Sahip olunan ve sepetteki kurslar — kartın doğru butonu göstermesi için
     const { ownedIds, cartIds, progressById } = useOwnedCourses();
@@ -250,18 +240,11 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
     const quickLevels = (facets?.levels || []).filter(l => l.count > 0 || filters.levels.includes(l.level));
 
     // Paket şeridi ızgaranın ikinci satırından sonra giriyor
-    const split = Math.min(courses.length, view === 'row' ? (columns >= 5 ? 6 : 4) : columns * 2);
+    const split = Math.min(courses.length, columns * 2);
     const showBundles = page === 1 && bundleSet.list.length > 0;
     const bundleTitle = query
         ? `"${query}" içeren paketler`
         : bundleSet.related ? `${data?.subcategory?.name || data?.category?.name} paketleri` : 'Paketler: birkaç kurs, tek fiyat';
-
-    const showBoard = page === 1 && activeFilterCount === 0 && (pagination?.total ?? 0) >= 8 && (Boolean(data?.category) || Boolean(query));
-    const boardBase: Record<string, string> = {};
-    if (query && !data?.category) boardBase.q = query;
-    if (categorySlug) boardBase.category = categorySlug;
-    if (subcategorySlug) boardBase.subcategory = subcategorySlug;
-    const scopeName = data?.subcategory?.name || data?.category?.name || (query ? `"${query}"` : '');
 
     const card = (course: CatalogCourse) => {
         const id = course.course_id ?? course.id;
@@ -271,28 +254,26 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
                 course={course}
                 owned={ownedIds.has(id)}
                 progress={progressById.get(id) ?? 0}
-                view={view}
             />
         );
     };
-    const gridClass = view === 'row'
-        ? 'grid grid-cols-1 lg:grid-cols-2 gap-2'
-        : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-3 gap-y-5';
+    const gridClass = 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-3 sm:gap-x-5 gap-y-7 sm:gap-y-9';
+    const tone = data?.category ? toneFor(data.category.slug) : null;
 
     return (
         <div className="min-h-screen bg-white text-[#111827] font-jakarta">
-            {/* ── Başlık bandı ─────────────────────────────────────── */}
-            <header className="bg-[#F5F6F8]">
-                <div className="max-w-[1400px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-5">
+            {/* ── Başlık bandı: kategoride kendi rengi, aramada açık gri ── */}
+            <header style={{ backgroundColor: tone || '#F5F6F8' }}>
+                <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-10 pb-7 sm:pb-10">
                     {data?.seo?.breadcrumbs && data.seo.breadcrumbs.length > 1 && (
-                        <nav aria-label="Kırıntı navigasyonu" className="hidden sm:block mb-2">
-                            <ol className="flex items-center gap-1.5 text-[12.5px] font-medium text-[#6B7280] flex-wrap">
+                        <nav aria-label="Kırıntı navigasyonu" className="mb-3 sm:mb-4">
+                            <ol className="flex items-center gap-1.5 text-[13px] font-semibold text-[#111827]/60 flex-wrap">
                                 {data.seo.breadcrumbs.slice(0, -1).map(b => {
                                     const path = b.url.replace(/^https?:\/\/[^/]+/, '') || '/';
                                     return (
                                         <li key={b.url} className="flex items-center gap-1.5">
-                                            <Link to={path} className="hover:text-[#1B7A43] transition-colors">{b.name}</Link>
-                                            <span className="text-[#D1D5DB]">/</span>
+                                            <Link to={path} className="hover:text-[#111827] underline-offset-4 hover:underline">{b.name}</Link>
+                                            <span aria-hidden className="text-[#111827]/35">/</span>
                                         </li>
                                     );
                                 })}
@@ -300,24 +281,26 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
                         </nav>
                     )}
 
-                    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-                        <h1 className="text-[28px] sm:text-[38px] font-extrabold tracking-[-0.04em] leading-[1.04] text-[#0A2A1A]">
-                            {loading && !data ? 'Yükleniyor…' : heading}
-                        </h1>
+                    <h1 className="font-montserrat text-[30px] sm:text-[44px] lg:text-[52px] font-extrabold tracking-[-0.04em] leading-[1.05] text-balance">
+                        {loading && !data ? '\u00a0' : heading}
+                    </h1>
+                    <p className="mt-3 sm:mt-4 text-[15px] sm:text-[17px] leading-relaxed text-[#111827]/75 max-w-[62ch]">
                         {pagination && (
-                            <p className="text-[13.5px] font-bold text-[#1B7A43] tabular-nums">{`${pagination.total} kurs`}</p>
+                            <span className="font-bold text-[#111827]">
+                                {pagination.total > 0 ? `${pagination.total.toLocaleString('tr-TR')} kurs` : query ? 'Sonuç bulunamadı' : 'Henüz kurs yok'}
+                            </span>
                         )}
-                    </div>
-                    {description && (
-                        <p className="mt-1.5 text-[14px] leading-[1.55] text-[#4B5563] max-w-[80ch] line-clamp-1 sm:line-clamp-2">{description}</p>
-                    )}
+                        {pagination && description && <span aria-hidden>{' · '}</span>}
+                        {description}
+                    </p>
 
-                    {/* Alt kategoriler: kare döşemeler, sayılarıyla */}
+                    {/* Alt kategoriler */}
                     {activeCat && activeCat.subcategories.length > 0 && (
-                        <TileIndex
-                            className="mt-4"
+                        <PillNav
+                            className="mt-6 sm:mt-8"
+                            label="Alt kategoriler"
                             items={[
-                                { key: '_all', label: 'Tümü', to: `/courses/${activeCat.slug}`, count: activeCat.count, on: !data?.subcategory },
+                                { key: '_all', label: 'Tümü', to: `/courses/${activeCat.slug}`, on: !data?.subcategory },
                                 ...activeCat.subcategories.map(sub => ({
                                     key: sub.slug,
                                     label: sub.name,
@@ -328,48 +311,35 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
                             ]}
                         />
                     )}
-                    {!data?.category && topics.length > 0 && (
-                        <TileIndex
-                            className="mt-4"
-                            label="İlgili konular"
-                            items={topics.map(t => ({ key: t.to, label: t.name, to: t.to }))}
+                    {/* Aramada: aranan kelimeye uyan konular. Tüm kurslarda: ana kategoriler. */}
+                    {!data?.category && (
+                        <PillNav
+                            className="mt-6 sm:mt-8"
+                            label={query ? 'İlgili konular' : 'Kategoriler'}
+                            items={query
+                                ? topics.map(t => ({ key: t.to, label: t.name, to: t.to }))
+                                : navCategories.map(c => ({ key: c.slug, label: c.name, to: `/courses/${c.slug}`, count: c.count }))}
                         />
                     )}
                 </div>
             </header>
 
-            <div className="max-w-[1400px] mx-auto px-4 sm:px-6 pt-6 pb-16">
-                {/* Listeler panosu */}
-                {showBoard && (
-                    <div className="mb-8">
-                        <h2 className="mb-3 text-[18px] sm:text-[20px] font-extrabold tracking-[-0.02em] text-[#0A2A1A]">
-                            {`${scopeName} listeleri`}
-                        </h2>
-                        <CatalogBoard base={boardBase} onSort={s => updateParams({ sort: s })} />
-                    </div>
-                )}
-
-                {showBoard && (
-                    <h2 className="mb-3 text-[18px] sm:text-[20px] font-extrabold tracking-[-0.02em] text-[#0A2A1A]">
-                        {`Tüm ${scopeName} kursları`}
-                    </h2>
-                )}
-
-                {/* Araç çubuğu */}
-                <div id="catalog-results" className="scroll-mt-28 mb-4 flex items-center gap-1.5 bg-[#F5F6F8] p-1.5">
-                    <div className="min-w-0 flex-1 flex items-center gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
+            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 pb-16">
+                {/* Araç çubuğu: filtre ve seviye solda, sıralama sağda. Hiç sonuç yoksa gereksiz. */}
+                <div id="catalog-results" className={cn('scroll-mt-28 mb-6 sm:mb-8 flex items-center gap-2', !loading && courses.length === 0 && activeFilterCount === 0 && 'hidden')}>
+                    <div className="min-w-0 flex-1 flex items-center gap-2 overflow-x-auto -my-1 py-1 [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
                         <button
                             type="button"
                             onClick={() => setShowMobileFilters(true)}
                             className={cn(
-                                'shrink-0 h-9 pl-3 pr-3.5 inline-flex items-center gap-2 text-[13.5px] font-bold transition-colors',
-                                activeFilterCount > 0 ? 'bg-[#1B7A43] text-white hover:bg-[#16613A]' : 'bg-white text-[#111827] hover:bg-[#EEFBF3]'
+                                'shrink-0 h-10 pl-3.5 pr-4 rounded-full inline-flex items-center gap-2 text-[14px] font-bold transition-colors',
+                                activeFilterCount > 0 ? 'bg-[#1B7A43] text-white hover:bg-[#16613A]' : 'bg-[#F1F3F5] text-[#111827] hover:bg-[#E5E7EB]'
                             )}
                         >
                             <SlidersHorizontal className="w-4 h-4" />
                             Filtrele
                             {activeFilterCount > 0 && (
-                                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-white text-[#1B7A43] text-[11px] font-extrabold flex items-center justify-center">
+                                <span className="min-w-[20px] h-5 px-1 rounded-full bg-white text-[#1B7A43] text-[11.5px] font-extrabold flex items-center justify-center tabular-nums">
                                     {activeFilterCount}
                                 </span>
                             )}
@@ -384,12 +354,12 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
                                     aria-pressed={on}
                                     onClick={() => toggleLevel(l.level)}
                                     className={cn(
-                                        'hidden sm:inline-flex shrink-0 h-9 px-3 items-center gap-1.5 text-[13px] font-semibold whitespace-nowrap transition-colors',
-                                        on ? 'bg-[#0A2A1A] text-white' : 'text-[#374151] hover:bg-white'
+                                        'hidden sm:inline-flex shrink-0 h-10 px-4 rounded-full items-center gap-1.5 text-[14px] font-semibold whitespace-nowrap transition-colors',
+                                        on ? 'bg-[#1B7A43] text-white' : 'bg-[#F1F3F5] text-[#374151] hover:bg-[#E5E7EB]'
                                     )}
                                 >
                                     {l.level}
-                                    <span className={cn('text-[11.5px] font-bold tabular-nums', on ? 'text-white/70' : 'text-[#9CA3AF]')}>{l.count}</span>
+                                    {on && <X className="w-3.5 h-3.5 opacity-80" />}
                                 </button>
                             );
                         })}
@@ -401,37 +371,24 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
                         )}
                     </div>
 
-                    <div className="shrink-0 flex bg-white p-0.5" role="group" aria-label="Görünüm">
-                        {([['grid', LayoutGrid, 'Izgara'], ['row', Rows3, 'Liste']] as const).map(([v, Icon, label]) => (
-                            <button
-                                key={v}
-                                type="button"
-                                aria-label={label}
-                                aria-pressed={view === v}
-                                onClick={() => changeView(v)}
-                                className={cn('w-8 h-8 flex items-center justify-center transition-colors', view === v ? 'bg-[#0A2A1A] text-white' : 'text-[#6B7280] hover:text-[#111827]')}
-                            >
-                                <Icon className="w-4 h-4" />
-                            </button>
-                        ))}
-                    </div>
                     <SortMenu options={sortOptions} value={currentSort} onChange={v => updateParams({ sort: v })} />
                 </div>
 
                 {/* Kurslar */}
                 {loading ? (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-                        {Array.from({ length: 12 }).map((_, i) => (
+                    <div className={gridClass}>
+                        {Array.from({ length: 8 }).map((_, i) => (
                             <div key={i} className="animate-pulse">
                                 <div className="aspect-video bg-[#F1F3F5]" />
-                                <div className="h-3 bg-[#F1F3F5] w-4/5 mt-2.5" />
-                                <div className="h-3 bg-[#F5F6F8] w-2/5 mt-2" />
+                                <div className="h-4 bg-[#F1F3F5] w-4/5 mt-3" />
+                                <div className="h-3 bg-[#F5F6F8] w-2/5 mt-2.5" />
+                                <div className="h-4 bg-[#F5F6F8] w-1/3 mt-4" />
                             </div>
                         ))}
                     </div>
                 ) : courses.length === 0 ? (
-                    <div className="bg-[#F5F6F8] py-14 text-center px-6">
-                        <h2 className="text-[18px] font-extrabold mb-1.5">
+                    <div className="bg-[#F5F6F8] py-16 text-center px-6">
+                        <h2 className="text-[22px] font-extrabold tracking-[-0.02em] mb-2">
                             {query ? `"${query}" için sonuç yok` : 'Burada henüz kurs yok'}
                         </h2>
                         <p className="text-[14px] text-[#6B7280] max-w-md mx-auto mb-5">
@@ -441,9 +398,9 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
                         </p>
                         <div className="flex flex-wrap gap-2 justify-center">
                             {activeFilterCount > 0 && (
-                                <button onClick={resetFilters} className="h-10 px-5 bg-white text-[14px] font-bold">Filtreleri temizle</button>
+                                <button onClick={resetFilters} className="h-11 px-5 bg-white hover:bg-[#E5E7EB] text-[14px] font-bold transition-colors">Filtreleri temizle</button>
                             )}
-                            <Link to="/courses" className="h-10 px-5 inline-flex items-center bg-[#1B7A43] hover:bg-[#16613A] text-white text-[14px] font-bold">
+                            <Link to="/courses" className="h-11 px-5 inline-flex items-center bg-[#1B7A43] hover:bg-[#16613A] text-white text-[14px] font-bold">
                                 Tüm kurslara göz at
                             </Link>
                         </div>
@@ -521,9 +478,9 @@ export const CatalogPage: React.FC<Props> = ({ mode, categorySlug, subcategorySl
 /** Ekran genişliğine göre ızgaranın sütun sayısı (Tailwind kırılımlarıyla aynı). */
 function useColumns() {
     const get = () => {
-        if (typeof window === 'undefined') return 5;
+        if (typeof window === 'undefined') return 4;
         const w = window.innerWidth;
-        return w >= 1280 ? 6 : w >= 1024 ? 5 : w >= 768 ? 4 : w >= 640 ? 3 : 2;
+        return w >= 1024 ? 4 : w >= 768 ? 3 : 2;
     };
     const [n, setN] = useState(get);
     useEffect(() => {
@@ -534,38 +491,51 @@ function useColumns() {
     return n;
 }
 
+/** Kategori başlık bandının rengi: ana sayfa vitriniyle aynı palet. */
+const CATEGORY_TONES: Record<string, string> = {
+    'yazilim-teknoloji': '#FFD24D',
+    'muhendislik-donanim': '#A9D8FF',
+    'tasarim-gorsel-sanatlar': '#FFA48F',
+    'is-dunyasi-yonetim-finans': '#DCD3FF',
+    'kisisel-gelisim-kariyer': '#FFD8B8',
+    'dil-akademik-hazirlik': '#C7D7FF',
+    'muzik-ses-hobi': '#FFC2D9',
+    'saglik-tip-yasam': '#BFE8F2',
+};
+const toneFor = (slug: string) => CATEGORY_TONES[slug] || '#F5F6F8';
+
 /**
- * Alt kategori dizini — kare döşemeler, yanında kurs sayısı.
- *
- * Yana kayan tek satır yerine: hepsi bir bakışta görünüyor, iki satırı
- * geçmiyor. Telefonda ilk beşi görünüyor, kalanı "+N" döşemesiyle açılıyor.
+ * Hap biçiminde bağlantılar: alt kategoriler, ilgili konular, ana kategoriler.
+ * Satıra sığmayan kendiliğinden alt satıra geçer; telefonda ilk altısı
+ * görünür, kalanı "+N daha" ile açılır.
  */
-const TileIndex: React.FC<{
+const PillNav: React.FC<{
     items: Array<{ key: string; label: string; to: string; count?: number; on?: boolean }>;
-    label?: string;
+    label: string;
     className?: string;
 }> = ({ items, label, className }) => {
     const [open, setOpen] = useState(false);
-    const MOBILE = 5;
+    const MOBILE = 6;
     const hidden = items.length - MOBILE;
+    if (!items.length) return null;
     return (
-        <nav aria-label={label || 'Alt kategoriler'} className={className}>
-            {label && <p className="mb-2 text-[12px] font-bold uppercase tracking-[0.14em] text-[#6B7280]">{label}</p>}
-            <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-1.5">
+        <nav aria-label={label} className={className}>
+            <ul className="flex flex-wrap gap-2">
                 {items.map((it, i) => (
                     <li key={it.key} className={cn(!open && i >= MOBILE && 'hidden sm:block')}>
                         <Link
                             to={it.to}
                             aria-current={it.on ? 'page' : undefined}
                             className={cn(
-                                'h-11 px-3 flex items-center justify-between gap-2 transition-colors',
-                                it.on ? 'bg-[#0A2A1A] text-white' : 'bg-white text-[#111827] hover:bg-[#B2F0C8]',
-                                it.count === 0 && !it.on && 'opacity-55'
+                                'h-10 pl-4 pr-4 rounded-full inline-flex items-center gap-2 text-[14px] font-bold whitespace-nowrap transition-colors',
+                                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]',
+                                it.on ? 'bg-[#1B7A43] text-white' : 'bg-white/70 text-[#111827] hover:bg-white',
+                                it.count === 0 && !it.on && 'text-[#111827]/50'
                             )}
                         >
-                            <span className="min-w-0 truncate text-[13px] font-bold">{it.label}</span>
-                            {typeof it.count === 'number' && (
-                                <span className={cn('shrink-0 text-[11.5px] font-bold tabular-nums', it.on ? 'text-[#B2F0C8]' : 'text-[#9CA3AF]')}>{it.count}</span>
+                            {it.label}
+                            {typeof it.count === 'number' && it.count > 0 && (
+                                <span className={cn('text-[12px] font-semibold tabular-nums', it.on ? 'text-white/75' : 'text-[#111827]/45')}>{it.count}</span>
                             )}
                         </Link>
                     </li>
@@ -575,7 +545,7 @@ const TileIndex: React.FC<{
                         <button
                             type="button"
                             onClick={() => setOpen(true)}
-                            className="w-full h-11 px-3 flex items-center justify-center bg-[#B2F0C8] text-[#0A2A1A] text-[13px] font-extrabold"
+                            className="h-10 px-4 rounded-full inline-flex items-center bg-[#111827]/10 text-[14px] font-bold"
                         >
                             {`+${hidden} daha`}
                         </button>
@@ -590,7 +560,7 @@ const RemovableChip: React.FC<{ onRemove: () => void; children: React.ReactNode 
     <button
         type="button"
         onClick={onRemove}
-        className="shrink-0 h-9 inline-flex items-center gap-1.5  bg-[#0A2A1A] text-white pl-3 pr-2.5 text-[13px] font-semibold whitespace-nowrap"
+        className="shrink-0 h-10 rounded-full inline-flex items-center gap-1.5 bg-[#1B7A43] text-white pl-4 pr-3 text-[14px] font-semibold whitespace-nowrap"
     >
         {children}
         <X className="w-3.5 h-3.5 opacity-70" />
@@ -623,7 +593,7 @@ const SortMenu: React.FC<{
                 aria-haspopup="listbox"
                 aria-expanded={open}
                 onClick={() => setOpen(v => !v)}
-                className="h-9 pl-3 pr-2.5  inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#111827] hover:bg-white transition-colors"
+                className="h-10 pl-4 pr-3 rounded-full inline-flex items-center gap-1.5 text-[14px] font-bold text-[#111827] bg-[#F1F3F5] hover:bg-[#E5E7EB] transition-colors"
             >
                 <span className="hidden sm:inline font-semibold text-[#6B7280]">Sırala:</span>
                 {current?.label}
@@ -643,7 +613,7 @@ const SortMenu: React.FC<{
                                 onClick={() => { onChange(o.value); setOpen(false); }}
                                 className={cn(
                                     'w-full h-10 px-3  flex items-center justify-between text-left text-[13.5px] transition-colors',
-                                    o.value === value ? 'bg-[#EEFBF3] text-[#1B7A43] font-bold' : 'text-[#374151] font-semibold hover:bg-[#F5F6F8]'
+                                    o.value === value ? 'bg-[#F1F3F5] text-[#1B7A43] font-bold' : 'text-[#374151] font-semibold hover:bg-[#F5F6F8]'
                                 )}
                             >
                                 {o.label}
