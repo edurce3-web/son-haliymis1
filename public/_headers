@@ -5,7 +5,7 @@
   Cache-Control: public, max-age=31536000, immutable
 
 # Vitrin fotoğrafları bir hafta önbellekte kalır. Fotoğrafı değiştirirken
-# aynı adla üzerine yazma; yeni adla kaydet (ör. basla-2.webp), yoksa
+# aynı adla üzerine yazma; yeni adla kaydet (ör. basla-3.webp), yoksa
 # ziyaretçiler bir hafta eski fotoğrafı görür.
 /hero/*
   Cache-Control: public, max-age=604800, stale-while-revalidate=86400
