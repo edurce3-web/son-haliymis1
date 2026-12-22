@@ -61,11 +61,13 @@ interface Slide {
     focus: string;
     /** Çizim kartı hangi köşede dursun (kişinin olmadığı taraf) */
     sceneSide: 'left' | 'right';
+    /** Kişi yakın plansa kart küçülsün, yüzü örtmesin */
+    sceneSize?: string;
 }
 
 const SLIDES: Slide[] = [
     {
-        id: 'basla', tab: 'Başla', bg: '#1B7A43', fg: '#FFFFFF', scene: 'player', photo: '/hero/basla.webp', focus: '68% 30%', sceneSide: 'left',
+        id: 'basla', tab: 'Başla', bg: '#1B7A43', fg: '#FFFFFF', scene: 'player', photo: '/hero/basla.webp', focus: '12% 30%', sceneSide: 'left', sceneSize: 'w-[40%] h-[38%]',
         title: <>Yeni bir beceri, <Mark color="#0E5A30">bir kurs</Mark> uzağında.</>,
         text: 'Alanında çalışan eğitmenlerden Türkçe kurslar. Bir kez öde, istediğin zaman izle, bitirince sertifikanı al.',
         cta: { label: 'Kursları keşfet', to: '/courses' },
@@ -232,7 +234,7 @@ export const GuestHero: React.FC<{
                         <div className="absolute inset-0 lg:hidden" style={{ background: `linear-gradient(0deg, ${s.bg} 0%, transparent 38%)` }} />
                         <div className="absolute inset-0 hidden lg:block" style={{ background: `linear-gradient(90deg, ${s.bg} 0%, transparent 22%)` }} />
                         {i === index && (
-                            <Stage className={cn('hidden lg:block absolute bottom-[7%] w-[60%] h-[52%]', s.sceneSide === 'left' ? 'left-[4%]' : 'right-[4%]')}>
+                            <Stage className={cn('hidden lg:block absolute bottom-[7%]', s.sceneSize || 'w-[60%] h-[52%]', s.sceneSide === 'left' ? 'left-[4%]' : 'right-[6%]')}>
                                 <SceneView scene={s.scene} />
                             </Stage>
                         )}

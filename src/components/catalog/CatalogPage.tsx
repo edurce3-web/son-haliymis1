@@ -537,8 +537,8 @@ const CATEGORY_PHOTOS: Record<string, { src: string; focus: string }> = {
     'muhendislik-donanim': { src: '/hero/muhendislik.webp', focus: '58% 30%' },
     'tasarim-gorsel-sanatlar': { src: '/hero/tasarim.webp', focus: '22% 30%' },
     'is-dunyasi-yonetim-finans': { src: '/hero/egitmen.webp', focus: '46% 30%' },
-    'kisisel-gelisim-kariyer': { src: '/hero/basla.webp', focus: '68% 30%' },
-    'dil-akademik-hazirlik': { src: '/hero/basla.webp', focus: '68% 30%' },
+    'kisisel-gelisim-kariyer': { src: '/hero/basla.webp', focus: '46% 35%' },
+    'dil-akademik-hazirlik': { src: '/hero/basla.webp', focus: '46% 35%' },
     'muzik-ses-hobi': { src: '/hero/ogret.webp', focus: '24% 40%' },
     'saglik-tip-yasam': { src: '/hero/egitmen.webp', focus: '46% 30%' },
 };

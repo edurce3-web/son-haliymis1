@@ -143,7 +143,7 @@ const Footer = () => {
                     <div className=" bg-white px-6 sm:px-8 py-9 grid grid-cols-2 lg:grid-cols-[1.5fr_repeat(4,1fr)] gap-x-8 gap-y-10">
                         <div className="col-span-2 lg:col-span-1">
                             <Link to="/" className="inline-flex" aria-label="Edurce ana sayfa">
-                                <img src="/logo-mint.png" alt="Edurce" className="h-10 w-auto" />
+                                <img src="/logo-green.png" alt="Edurce" className="h-10 w-auto" />
                             </Link>
                             <p className="mt-4 text-[14px] leading-relaxed text-[#6B7280] max-w-xs">
                                 Yazılımdan tasarıma, mühendislikten iş dünyasına; alanında uzman

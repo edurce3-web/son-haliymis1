@@ -473,7 +473,7 @@ export const Header = () => {
       <div className="mx-auto max-w-[1440px] flex h-16 lg:h-[72px] items-center gap-2 sm:gap-3 lg:gap-5 px-4 sm:px-6 lg:px-8">
         {/* Logo */}
         <Link to="/" className="shrink-0 flex items-center" aria-label="Edurce ana sayfa">
-          <img src="/logo-mint.png" alt="Edurce" className="h-[28px] lg:h-[32px] w-auto" />
+          <img src="/logo-green.png" alt="Edurce" className="h-[28px] lg:h-[32px] w-auto" />
         </Link>
 
         {/* Tüm kurslar: üzerine gelince kategoriler açılıyor */}
