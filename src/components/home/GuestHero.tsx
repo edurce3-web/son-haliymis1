@@ -67,7 +67,7 @@ interface Slide {
 
 const SLIDES: Slide[] = [
     {
-        id: 'basla', tab: 'Başla', bg: '#1B7A43', fg: '#FFFFFF', scene: 'player', photo: '/hero/basla.webp', focus: '12% 30%', sceneSide: 'left', sceneSize: 'w-[40%] h-[38%]',
+        id: 'basla', tab: 'Başla', bg: '#1B7A43', fg: '#FFFFFF', scene: 'player', photo: '/hero/basla-2.webp', focus: '12% 30%', sceneSide: 'left', sceneSize: 'w-[40%] h-[38%]',
         title: <>Yeni bir beceri, <Mark color="#0E5A30">bir kurs</Mark> uzağında.</>,
         text: 'Alanında çalışan eğitmenlerden Türkçe kurslar. Bir kez öde, istediğin zaman izle, bitirince sertifikanı al.',
         cta: { label: 'Kursları keşfet', to: '/courses' },
